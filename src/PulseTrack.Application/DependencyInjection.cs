@@ -1,0 +1,19 @@
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+using PulseTrack.Application.Services;
+
+namespace PulseTrack.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
+
+        services.AddScoped<IEndpointManagementService, EndpointManagementService>();
+        services.AddScoped<IIncidentService, IncidentService>();
+        services.AddScoped<ITelemetryOrchestratorService, TelemetryOrchestratorService>();
+
+        return services;
+    }
+}
