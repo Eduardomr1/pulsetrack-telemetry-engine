@@ -39,3 +39,11 @@ public enum IncidentStatus
     Acknowledged = 1,
     Resolved = 2
 }
+
+public enum AlertChannelType
+{
+    Slack = 0,
+    Discord = 1,
+    GenericWebhook = 2
+}
+
