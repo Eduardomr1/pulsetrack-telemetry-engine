@@ -1,0 +1,28 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Packages.props PulseTrack.sln ./
+COPY src/PulseTrack.Domain/PulseTrack.Domain.csproj src/PulseTrack.Domain/
+COPY src/PulseTrack.Application/PulseTrack.Application.csproj src/PulseTrack.Application/
+COPY src/PulseTrack.Infrastructure/PulseTrack.Infrastructure.csproj src/PulseTrack.Infrastructure/
+COPY src/PulseTrack.Api/PulseTrack.Api.csproj src/PulseTrack.Api/
+
+RUN dotnet restore src/PulseTrack.Api/PulseTrack.Api.csproj
+
+COPY src/ src/
+RUN dotnet publish src/PulseTrack.Api/PulseTrack.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+COPY --from=build /app/publish ./
+
+ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_ENVIRONMENT=Production
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS http://localhost:8080/health || exit 1
+
+USER $APP_UID
+ENTRYPOINT ["dotnet", "PulseTrack.Api.dll"]

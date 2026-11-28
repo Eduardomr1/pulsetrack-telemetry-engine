@@ -1,0 +1,94 @@
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: pulsetrack-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: "${SA_PASSWORD:-PulseTrackSql!2026}"
+    ports:
+      - "1434:1433"
+    volumes:
+      - pulsetrack_sql_data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -Q \"SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  sql-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: pulsetrack-sql-init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      SA_PASSWORD: "${SA_PASSWORD:-PulseTrackSql!2026}"
+    volumes:
+      - ./database:/scripts:ro
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        set -euo pipefail
+        /opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -P "$${SA_PASSWORD}" -C -I -b -i /scripts/01_schema_timeseries.sql
+        /opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -P "$${SA_PASSWORD}" -C -I -b -i /scripts/02_stored_procedures_and_tvp.sql
+        /opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -P "$${SA_PASSWORD}" -C -I -b -i /scripts/03_seed_data.sql
+    restart: "no"
+
+  pulsetrack-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: pulsetrack-api
+    depends_on:
+      sql-init:
+        condition: service_completed_successfully
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      Swagger__Enabled: "true"
+      Database__Provider: "SqlServer"
+      Database__SeedOnStartup: "false"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=PulseTrackDb;User Id=sa;Password=${SA_PASSWORD:-PulseTrackSql!2026};TrustServerCertificate=True;Encrypt=False;"
+      Diagnostics__SelfBaseUrl: "http://pulsetrack-api:8080"
+      Worker__EmbeddedProbeSchedulerEnabled: "false"
+      Cors__AllowedOrigins__0: "http://localhost:5250"
+      Cors__AllowedOrigins__1: "http://localhost:5173"
+    ports:
+      - "5150:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  pulsetrack-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    container_name: pulsetrack-worker-01
+    depends_on:
+      pulsetrack-api:
+        condition: service_healthy
+    environment:
+      DOTNET_ENVIRONMENT: "Production"
+      Database__Provider: "SqlServer"
+      ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=PulseTrackDb;User Id=sa;Password=${SA_PASSWORD:-PulseTrackSql!2026};TrustServerCertificate=True;Encrypt=False;"
+      Relay__ApiBaseUrl: "http://pulsetrack-api:8080"
+      Worker__NodeName: "pulsetrack-worker-docker-01"
+      Worker__MaxConcurrency: "24"
+
+  pulsetrack-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: pulsetrack-web
+    depends_on:
+      pulsetrack-api:
+        condition: service_healthy
+    ports:
+      - "5250:80"
+
+volumes:
+  pulsetrack_sql_data:

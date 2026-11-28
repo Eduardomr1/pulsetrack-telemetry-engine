@@ -1,0 +1,21 @@
+FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Packages.props PulseTrack.sln ./
+COPY src/PulseTrack.Domain/PulseTrack.Domain.csproj src/PulseTrack.Domain/
+COPY src/PulseTrack.Application/PulseTrack.Application.csproj src/PulseTrack.Application/
+COPY src/PulseTrack.Infrastructure/PulseTrack.Infrastructure.csproj src/PulseTrack.Infrastructure/
+COPY src/PulseTrack.Worker/PulseTrack.Worker.csproj src/PulseTrack.Worker/
+
+RUN dotnet restore src/PulseTrack.Worker/PulseTrack.Worker.csproj
+
+COPY src/ src/
+RUN dotnet publish src/PulseTrack.Worker/PulseTrack.Worker.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/runtime:9.0 AS runtime
+WORKDIR /app
+COPY --from=build /app/publish ./
+
+ENV DOTNET_ENVIRONMENT=Production
+USER $APP_UID
+ENTRYPOINT ["dotnet", "PulseTrack.Worker.dll"]
