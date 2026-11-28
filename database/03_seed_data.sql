@@ -87,5 +87,20 @@ BEGIN
 END
 GO
 
+-- Seed default simulator alert channels (Slack + GenericWebhook) idempotently
+DECLARE @ChSlack UNIQUEIDENTIFIER = 'C3000000-0000-0000-0000-000000000001';
+DECLARE @ChHook  UNIQUEIDENTIFIER = 'C3000000-0000-0000-0000-000000000002';
+
+MERGE [telemetry].[AlertChannels] AS target
+USING (VALUES
+    (@ChSlack, N'SRE Slack Simulator (#incidents)',      N'Slack',          N'http://localhost:5150/api/v1/alerts/simulator/slack',   N'pt_sim_slack_secret_2026',   N'Warning',  5, 1),
+    (@ChHook,  N'Pager / Ops Webhook Simulator',         N'GenericWebhook', N'http://localhost:5150/api/v1/alerts/simulator/webhook', N'pt_sim_webhook_secret_2026', N'Critical', 5, 1)
+) AS src ([Id], [Name], [ChannelType], [TargetUrl], [SigningSecret], [MinSeverity], [CooldownMinutes], [IsEnabled])
+ON target.[Id] = src.[Id]
+WHEN NOT MATCHED THEN
+    INSERT ([Id], [Name], [ChannelType], [TargetUrl], [SigningSecret], [MinSeverity], [CooldownMinutes], [IsEnabled], [CreatedAtUtc])
+    VALUES (src.[Id], src.[Name], src.[ChannelType], src.[TargetUrl], src.[SigningSecret], src.[MinSeverity], src.[CooldownMinutes], src.[IsEnabled], SYSUTCDATETIME());
+GO
+
 PRINT N'[PulseTrack] 03_seed_data.sql applied successfully.';
 GO

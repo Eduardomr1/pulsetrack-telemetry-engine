@@ -167,5 +167,67 @@ BEGIN
 END
 GO
 
+/* ----------------------------------------------------------------------------
+   5. Alert Channels (Slack, Discord & Generic HMAC-SHA256 Webhooks)
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'telemetry.AlertChannels', N'U') IS NULL
+BEGIN
+    CREATE TABLE [telemetry].[AlertChannels] (
+        [Id]                UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_AlertChannels] PRIMARY KEY,
+        [Name]              NVARCHAR(120)    NOT NULL,
+        [ChannelType]       NVARCHAR(24)     NOT NULL,
+        [TargetUrl]         NVARCHAR(500)    NOT NULL,
+        [SigningSecret]     NVARCHAR(128)    NOT NULL,
+        [MinSeverity]       NVARCHAR(20)     NOT NULL CONSTRAINT [DF_AlertChannels_MinSeverity] DEFAULT (N'Warning'),
+        [CooldownMinutes]   INT              NOT NULL CONSTRAINT [DF_AlertChannels_Cooldown] DEFAULT (5),
+        [IsEnabled]         BIT              NOT NULL CONSTRAINT [DF_AlertChannels_Enabled] DEFAULT (1),
+        [LastNotifiedAtUtc] DATETIME2(3)     NULL,
+        [CreatedAtUtc]      DATETIME2(3)     NOT NULL CONSTRAINT [DF_AlertChannels_Created] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [CK_AlertChannels_Type] CHECK ([ChannelType] IN (N'Slack', N'Discord', N'GenericWebhook')),
+        CONSTRAINT [CK_AlertChannels_MinSeverity] CHECK ([MinSeverity] IN (N'Warning', N'Critical')),
+        CONSTRAINT [CK_AlertChannels_Cooldown] CHECK ([CooldownMinutes] BETWEEN 0 AND 1440)
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AlertChannels_Enabled' AND object_id = OBJECT_ID(N'telemetry.AlertChannels'))
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_AlertChannels_Enabled]
+        ON [telemetry].[AlertChannels] ([IsEnabled], [MinSeverity])
+        WHERE [IsEnabled] = 1;
+END
+GO
+
+/* ----------------------------------------------------------------------------
+   6. Alert Dispatch Audit Logs (Webhook Payloads, HMAC Signatures & Latency)
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'telemetry.AlertDispatchLogs', N'U') IS NULL
+BEGIN
+    CREATE TABLE [telemetry].[AlertDispatchLogs] (
+        [Id]              BIGINT           IDENTITY(1,1) NOT NULL CONSTRAINT [PK_AlertDispatchLogs] PRIMARY KEY,
+        [AlertChannelId]  UNIQUEIDENTIFIER NOT NULL,
+        [IncidentId]      UNIQUEIDENTIFIER NULL,
+        [EventType]       NVARCHAR(40)     NOT NULL,
+        [PayloadJson]     NVARCHAR(MAX)    NOT NULL,
+        [SignatureHeader] NVARCHAR(128)    NOT NULL,
+        [HttpStatusCode]  INT              NULL,
+        [Succeeded]       BIT              NOT NULL,
+        [DurationMs]      FLOAT            NOT NULL CONSTRAINT [DF_AlertDispatchLogs_Duration] DEFAULT (0),
+        [DispatchedAtUtc] DATETIME2(3)     NOT NULL CONSTRAINT [DF_AlertDispatchLogs_Dispatched] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [CK_AlertDispatchLogs_EventType] CHECK ([EventType] IN (N'incident.opened', N'incident.resolved', N'alert.test')),
+        CONSTRAINT [FK_AlertDispatchLogs_Channel] FOREIGN KEY ([AlertChannelId]) REFERENCES [telemetry].[AlertChannels]([Id]) ON DELETE CASCADE,
+        CONSTRAINT [FK_AlertDispatchLogs_Incident] FOREIGN KEY ([IncidentId]) REFERENCES [telemetry].[Incidents]([Id]) ON DELETE SET NULL
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AlertDispatchLogs_Channel_Dispatched' AND object_id = OBJECT_ID(N'telemetry.AlertDispatchLogs'))
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_AlertDispatchLogs_Channel_Dispatched]
+        ON [telemetry].[AlertDispatchLogs] ([AlertChannelId], [DispatchedAtUtc] DESC)
+        INCLUDE ([EventType], [HttpStatusCode], [Succeeded], [DurationMs]);
+END
+GO
+
 PRINT N'[PulseTrack] 01_schema_timeseries.sql applied successfully.';
 GO
