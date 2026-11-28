@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using PulseTrack.Infrastructure.Alerting;
 using PulseTrack.Infrastructure.Persistence;
 using PulseTrack.Infrastructure.Probing;
 using Xunit;
@@ -42,6 +43,10 @@ public sealed class PulseTrackWebAppFactory : WebApplicationFactory<Program>, IA
 
             // Route HTTP prober requests to in-memory TestServer so self-diagnostics probes execute over HTTP
             services.AddHttpClient(HttpEndpointProbeExecutor.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => Server.CreateHandler());
+
+            // Route alert webhook dispatches to in-memory TestServer so built-in HMAC simulators execute end-to-end
+            services.AddHttpClient(AlertDispatcherService.HttpClientName)
                 .ConfigurePrimaryHttpMessageHandler(() => Server.CreateHandler());
         });
     }

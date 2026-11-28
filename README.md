@@ -31,12 +31,16 @@ flowchart LR
     end
 
     subgraph ApiTier["API & Real-Time Streaming"]
-        API["PulseTrack.Api<br/>REST /api/v1 • Dapper P50/P95/P99<br/>RFC 7807 ProblemDetails"]
+        API["PulseTrack.Api<br/>REST /api/v1 • Dapper P50/P95/P99<br/>HMAC-SHA256 Alert Engine + Simulator"]
         HUB["SignalR Hub<br/>/hubs/telemetry"]
     end
 
+    subgraph Alerts["Automated Incident Notifications"]
+        HOOKS["Slack Block Kit / Discord Embeds<br/>Generic Webhooks (X-PulseTrack-Signature-256)"]
+    end
+
     subgraph Client["Observability Console"]
-        SPA["PulseTrack.Web<br/>React 19 + TypeScript + Vite<br/>Live Firehose • SVG Latency Charts"]
+        SPA["PulseTrack.Web<br/>React 19 + TypeScript + Vite<br/>Live Firehose • Alerts Console • SVG Charts"]
     end
 
     SCHED -- "TCP SYN-ACK / HTTP GET" --> HTTP
@@ -45,6 +49,7 @@ flowchart LR
     CHAN -- "Single-Roundtrip TVP Batch" --> SQL
     SCHED -- "Live Event Relay" --> HUB
     API -- "Dapper Percentiles & Rollups" --> SQL
+    API -- "Signed Incident Alerts" --> HOOKS
     SPA -- "REST /api/v1" --> API
     HUB -- "WebSocket Push" --> SPA
 ```
@@ -60,6 +65,7 @@ flowchart LR
 | **SQL Server Time-Series Optimization** | `telemetry.ProbeSamples` uses a `PAGE`-compressed **Clustered Index on `(RecordedAtUtc, EndpointId, Id)`**, a covering `(EndpointId, RecordedAtUtc DESC)` index, and a **Non-Clustered Columnstore Index (`NCCI_ProbeSamples_Analytics`)**. Writes execute in one round-trip via **Table-Valued Parameter (`telemetry.ProbeSampleBatchType`)** inside `telemetry.usp_IngestProbeBatch`, atomically maintaining `telemetry.EndpointHourlyRollups`. |
 | **Real-Time SignalR Streaming** | Strongly typed `TelemetryHub` (`/hubs/telemetry`) pushes `ReceiveProbeSample`, `ReceiveIncidentUpdate`, and `ReceiveBatchFlushStats` to the React SPA with automatic reconnection. |
 | **Automated Incident State Machine** | `MonitoredEndpoint.RecordProbeOutcome(...)` tracks consecutive failures and SLA latency thresholds, automatically opening `Critical`/`Warning` incidents and auto-resolving them upon healthy recovery. |
+| **HMAC-SHA256 Alert Notification Engine** | `AlertDispatcherService` & `AlertPayloadBuilder` automatically dispatch severity-filtered, cooldown-protected alerts formatted as **Slack Block Kit**, **Discord Embeds**, or **Generic JSON Webhooks** signed with `X-PulseTrack-Signature-256` (`HMAC-SHA256`), verifiable locally via `/api/v1/alerts/simulator/{channelType}` and audited in `telemetry.AlertDispatchLogs`. |
 | **SRE Percentiles & Apdex** | Dapper analytics & SQL Server `PERCENTILE_CONT` stored procedure (`telemetry.usp_GetEndpointPercentiles`) compute exact `P50`, `P95`, `P99`, SLA Availability %, and Apdex scores. |
 | **RFC 7807 ProblemDetails** | Centralized `GlobalExceptionHandler` (`IExceptionHandler`) + `FluentValidationActionFilter` emitting `application/problem+json` with `traceId` and `errorCode`. |
 
@@ -114,6 +120,12 @@ docker compose up --build
 | `GET/POST/PUT/DELETE` | `/api/v1/endpoints` | Manage HTTP, HTTPS, and raw TCP socket targets |
 | `POST` | `/api/v1/endpoints/{id}/probe` | Execute an immediate on-demand probe and push via SignalR |
 | `GET/POST` | `/api/v1/incidents` | List incidents, `/{id}/acknowledge`, and `/{id}/resolve` |
+| `GET/POST` | `/api/v1/alerts/channels` | List or register Slack, Discord, or Generic Webhook alert channels with severity & cooldown policies |
+| `PATCH` | `/api/v1/alerts/channels/{id}/toggle` | Enable or pause an alert notification channel |
+| `DELETE` | `/api/v1/alerts/channels/{id}` | Remove an alert channel and its dispatch audit trail |
+| `POST` | `/api/v1/alerts/channels/{id}/test` | Send a signed synthetic `alert.test` webhook and return the recorded dispatch log |
+| `GET` | `/api/v1/alerts/dispatches` | Inspect recent HMAC-signed alert dispatches, HTTP statuses, payloads, and latency (`?channelId=&limit=`) |
+| `POST` | `/api/v1/alerts/simulator/{channelType}` | Built-in Slack/Discord/Webhook receiver validating `X-PulseTrack-Signature-256` (`202 Accepted` or `401 Unauthorized`) |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveProbeSample` | Live probe telemetry packet stream |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveIncidentUpdate` | Live incident creation/ack/auto-resolution notifications |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveBatchFlushStats` | Live SQL batch flush throughput metrics |
