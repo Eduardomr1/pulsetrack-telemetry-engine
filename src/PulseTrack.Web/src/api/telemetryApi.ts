@@ -1,0 +1,96 @@
+import type {
+  CreateEndpointRequest,
+  IncidentDto,
+  LiveProbeEventDto,
+  MonitoredEndpointDto,
+  TelemetryOverviewDto
+} from "../types/telemetry";
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    ...init
+  });
+
+  if (!res.ok) {
+    let message = `Request failed with HTTP ${res.status}`;
+    try {
+      const problem = await res.json();
+      if (problem.errors && typeof problem.errors === "object") {
+        message = Object.entries(problem.errors)
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : String(v)}`)
+          .join(" | ");
+      } else if (problem.detail) {
+        message = problem.detail;
+      } else if (problem.title) {
+        message = problem.title;
+      }
+    } catch {
+      // keep fallback HTTP error
+    }
+    throw new Error(message);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  return (await res.json()) as T;
+}
+
+export const telemetryApi = {
+  getOverview: (windowMinutes: number) =>
+    requestJson<TelemetryOverviewDto>(`/api/v1/telemetry/overview?windowMinutes=${windowMinutes}`),
+
+  getRecentSamples: (limit = 60) =>
+    requestJson<LiveProbeEventDto[]>(`/api/v1/telemetry/samples/recent?limit=${limit}`),
+
+  getEndpoints: () => requestJson<MonitoredEndpointDto[]>("/api/v1/endpoints"),
+
+  createEndpoint: (payload: CreateEndpointRequest) =>
+    requestJson<MonitoredEndpointDto>("/api/v1/endpoints", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+
+  updateEndpoint: (id: string, endpoint: MonitoredEndpointDto, isEnabled: boolean) =>
+    requestJson<MonitoredEndpointDto>(`/api/v1/endpoints/${id}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: endpoint.name,
+        target: endpoint.target,
+        port: endpoint.port,
+        expectedStatusCode: endpoint.expectedStatusCode,
+        timeoutMs: endpoint.timeoutMs,
+        intervalSeconds: endpoint.intervalSeconds,
+        degradedThresholdMs: endpoint.degradedThresholdMs,
+        consecutiveFailureThreshold: endpoint.consecutiveFailureThreshold,
+        environmentTag: endpoint.environmentTag,
+        regionTag: endpoint.regionTag,
+        isEnabled
+      })
+    }),
+
+  deleteEndpoint: (id: string) =>
+    requestJson<void>(`/api/v1/endpoints/${id}`, { method: "DELETE" }),
+
+  probeNow: (id: string) =>
+    requestJson<LiveProbeEventDto>(`/api/v1/endpoints/${id}/probe`, { method: "POST" }),
+
+  getIncidents: (status?: string) =>
+    requestJson<IncidentDto[]>(`/api/v1/incidents${status ? `?status=${encodeURIComponent(status)}` : ""}`),
+
+  acknowledgeIncident: (id: string, acknowledgedBy: string) =>
+    requestJson<IncidentDto>(`/api/v1/incidents/${id}/acknowledge`, {
+      method: "POST",
+      body: JSON.stringify({ acknowledgedBy })
+    }),
+
+  resolveIncident: (id: string, resolutionNote: string) =>
+    requestJson<IncidentDto>(`/api/v1/incidents/${id}/resolve`, {
+      method: "POST",
+      body: JSON.stringify({ resolutionNote })
+    })
+};
