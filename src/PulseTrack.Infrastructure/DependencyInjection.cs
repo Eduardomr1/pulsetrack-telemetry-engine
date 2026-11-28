@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PulseTrack.Application.Abstractions;
 using PulseTrack.Application.DTOs;
+using PulseTrack.Infrastructure.Alerting;
 using PulseTrack.Infrastructure.Analytics;
 using PulseTrack.Infrastructure.Ingestion;
 using PulseTrack.Infrastructure.Persistence;
@@ -46,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IMonitoredEndpointRepository, MonitoredEndpointRepository>();
         services.AddScoped<IIncidentRepository, IncidentRepository>();
+        services.AddScoped<IAlertRepository, AlertRepository>();
+        services.AddScoped<IAlertDispatcher, AlertDispatcherService>();
         services.AddScoped<IProbeSampleStore, SqlServerBatchSampleStore>();
         services.AddScoped<ITelemetryAnalyticsService, DapperTelemetryAnalyticsService>();
         services.AddScoped<DatabaseSeeder>();
@@ -55,6 +58,11 @@ public static class DependencyInjection
 
         services.AddHttpClient(HttpEndpointProbeExecutor.HttpClientName)
             .ConfigurePrimaryHttpMessageHandler(HttpEndpointProbeExecutor.CreateInstrumentedHandler);
+
+        services.AddHttpClient(AlertDispatcherService.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(configuration.GetValue("Alerting:TimeoutSeconds", 10));
+        });
 
         services.AddSingleton<TcpSocketProbeExecutor>();
         services.AddSingleton<HttpEndpointProbeExecutor>();

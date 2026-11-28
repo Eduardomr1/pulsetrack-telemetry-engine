@@ -9,6 +9,8 @@ public sealed class PulseTrackDbContext(DbContextOptions<PulseTrackDbContext> op
     public DbSet<MonitoredEndpoint> MonitoredEndpoints => Set<MonitoredEndpoint>();
     public DbSet<ProbeSample> ProbeSamples => Set<ProbeSample>();
     public DbSet<TelemetryIncident> Incidents => Set<TelemetryIncident>();
+    public DbSet<AlertChannel> AlertChannels => Set<AlertChannel>();
+    public DbSet<AlertDispatchLog> AlertDispatchLogs => Set<AlertDispatchLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -78,6 +80,49 @@ public sealed class PulseTrackDbContext(DbContextOptions<PulseTrackDbContext> op
             .WithMany()
             .HasForeignKey(x => x.EndpointId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        var alertChannel = modelBuilder.Entity<AlertChannel>();
+        if (isSqlServer)
+        {
+            alertChannel.ToTable("AlertChannels", "telemetry");
+        }
+        else
+        {
+            alertChannel.ToTable("AlertChannels");
+        }
+
+        alertChannel.HasKey(x => x.Id);
+        alertChannel.Property(x => x.Name).HasMaxLength(120).IsRequired();
+        alertChannel.Property(x => x.ChannelType).HasConversion<string>().HasMaxLength(24).IsRequired();
+        alertChannel.Property(x => x.TargetUrl).HasMaxLength(500).IsRequired();
+        alertChannel.Property(x => x.SigningSecret).HasMaxLength(128).IsRequired();
+        alertChannel.Property(x => x.MinSeverity).HasConversion<string>().HasMaxLength(20).IsRequired();
+        alertChannel.HasIndex(x => new { x.IsEnabled, x.MinSeverity });
+
+        var dispatchLog = modelBuilder.Entity<AlertDispatchLog>();
+        if (isSqlServer)
+        {
+            dispatchLog.ToTable("AlertDispatchLogs", "telemetry");
+        }
+        else
+        {
+            dispatchLog.ToTable("AlertDispatchLogs");
+        }
+
+        dispatchLog.HasKey(x => x.Id);
+        dispatchLog.Property(x => x.Id).ValueGeneratedOnAdd();
+        dispatchLog.Property(x => x.EventType).HasMaxLength(40).IsRequired();
+        dispatchLog.Property(x => x.PayloadJson).IsRequired();
+        dispatchLog.Property(x => x.SignatureHeader).HasMaxLength(128).IsRequired();
+        dispatchLog.HasIndex(x => new { x.AlertChannelId, x.DispatchedAtUtc });
+        dispatchLog.HasOne(x => x.AlertChannel)
+            .WithMany()
+            .HasForeignKey(x => x.AlertChannelId)
+            .OnDelete(DeleteBehavior.Cascade);
+        dispatchLog.HasOne<TelemetryIncident>()
+            .WithMany()
+            .HasForeignKey(x => x.IncidentId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 

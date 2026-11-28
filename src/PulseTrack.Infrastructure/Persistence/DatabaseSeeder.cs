@@ -16,71 +16,100 @@ public sealed class DatabaseSeeder(
     public static readonly Guid SqlTcpId = Guid.Parse("A1000000-0000-0000-0000-000000000003");
     public static readonly Guid AuthApiId = Guid.Parse("A1000000-0000-0000-0000-000000000004");
     public static readonly Guid GatewayTcpId = Guid.Parse("A1000000-0000-0000-0000-000000000005");
+    public static readonly Guid SlackSimulatorChannelId = Guid.Parse("C3000000-0000-0000-0000-000000000001");
+    public static readonly Guid WebhookSimulatorChannelId = Guid.Parse("C3000000-0000-0000-0000-000000000002");
 
     public async Task SeedAsync(string? selfPingBaseUrl = null, CancellationToken cancellationToken = default)
     {
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
 
-        if (await dbContext.MonitoredEndpoints.AnyAsync(cancellationToken))
-        {
-            return;
-        }
-
         var baseUrl = string.IsNullOrWhiteSpace(selfPingBaseUrl) ? "http://localhost:5150" : selfPingBaseUrl.TrimEnd('/');
         var now = DateTime.UtcNow;
 
-        var epCore = new MonitoredEndpoint("API-CORE-01", "Core Gateway Health API", ProbeProtocol.Http, $"{baseUrl}/api/v1/diagnostics/ping?service=core-gateway", null, 200, 3000, 15, 250, 3, "Production", "us-west-2", CoreApiId);
-        var epPay = new MonitoredEndpoint("API-PAY-02", "Payments Settlement Engine", ProbeProtocol.Http, $"{baseUrl}/api/v1/diagnostics/ping?service=payments&jitterMs=80", null, 200, 4000, 15, 320, 3, "Production", "us-east-1", PaymentsApiId);
-        var epAuth = new MonitoredEndpoint("API-AUTH-03", "Identity OAuth2 Token Edge", ProbeProtocol.Http, $"{baseUrl}/api/v1/diagnostics/ping?service=identity-edge", null, 200, 3000, 20, 200, 2, "Production", "eu-west-1", AuthApiId);
-        var epSql = new MonitoredEndpoint("TCP-SQL-01", "Primary SQL Server Socket", ProbeProtocol.Tcp, "127.0.0.1", 1433, null, 2500, 20, 120, 2, "Production", "us-west-2", SqlTcpId);
-        var epGw = new MonitoredEndpoint("TCP-GW-02", "Internal Ingress TCP Socket", ProbeProtocol.Tcp, "127.0.0.1", 5150, null, 2500, 20, 100, 3, "Staging", "us-west-2", GatewayTcpId);
-
-        epCore.RecordProbeOutcome(true, 34.2, now.AddSeconds(-12));
-        epPay.RecordProbeOutcome(true, 118.6, now.AddSeconds(-10));
-        epAuth.RecordProbeOutcome(true, 42.1, now.AddSeconds(-8));
-        epSql.RecordProbeOutcome(true, 4.8, now.AddSeconds(-9));
-        epGw.RecordProbeOutcome(true, 2.1, now.AddSeconds(-6));
-
-        await dbContext.MonitoredEndpoints.AddRangeAsync([epCore, epPay, epAuth, epSql, epGw], cancellationToken);
-
-        var resolvedIncident = new TelemetryIncident(
-            PaymentsApiId,
-            IncidentSeverity.Warning,
-            "Transient 503 Latency Spike on Payments Settlement Engine",
-            "Short upstream saturation burst exceeded 320 ms SLA threshold; automatically recovered on subsequent healthy probes.",
-            2,
-            482.5,
-            now.AddMinutes(-42));
-        resolvedIncident.Acknowledge("On-Call SRE", now.AddMinutes(-39));
-        resolvedIncident.Resolve("Latency returned to nominal baseline (118 ms).", now.AddMinutes(-34));
-
-        await dbContext.Incidents.AddAsync(resolvedIncident, cancellationToken);
-        await dbContext.SaveChangesAsync(cancellationToken);
-
-        var historicalBatch = new List<ProbeSample>(45);
-        for (var i = 0; i < 15; i++)
+        if (!await dbContext.MonitoredEndpoints.AnyAsync(cancellationToken))
         {
-            var ts = now.AddMinutes(-(i * 3 + 1));
-            historicalBatch.Add(new ProbeSample(CoreApiId, ts, ProbeProtocol.Http, true, 200, 1.1, 4.4, 21.5 + (i % 6) * 3.0, 28.0 + (i % 6) * 4.1, 248, ProbeErrorCategory.None, null, "seed-worker-01"));
-            var isBurstFail = i == 6;
-            historicalBatch.Add(new ProbeSample(
+            var epCore = new MonitoredEndpoint("API-CORE-01", "Core Gateway Health API", ProbeProtocol.Http, $"{baseUrl}/api/v1/diagnostics/ping?service=core-gateway", null, 200, 3000, 15, 250, 3, "Production", "us-west-2", CoreApiId);
+            var epPay = new MonitoredEndpoint("API-PAY-02", "Payments Settlement Engine", ProbeProtocol.Http, $"{baseUrl}/api/v1/diagnostics/ping?service=payments&jitterMs=80", null, 200, 4000, 15, 320, 3, "Production", "us-east-1", PaymentsApiId);
+            var epAuth = new MonitoredEndpoint("API-AUTH-03", "Identity OAuth2 Token Edge", ProbeProtocol.Http, $"{baseUrl}/api/v1/diagnostics/ping?service=identity-edge", null, 200, 3000, 20, 200, 2, "Production", "eu-west-1", AuthApiId);
+            var epSql = new MonitoredEndpoint("TCP-SQL-01", "Primary SQL Server Socket", ProbeProtocol.Tcp, "127.0.0.1", 1433, null, 2500, 20, 120, 2, "Production", "us-west-2", SqlTcpId);
+            var epGw = new MonitoredEndpoint("TCP-GW-02", "Internal Ingress TCP Socket", ProbeProtocol.Tcp, "127.0.0.1", 5150, null, 2500, 20, 100, 3, "Staging", "us-west-2", GatewayTcpId);
+
+            epCore.RecordProbeOutcome(true, 34.2, now.AddSeconds(-12));
+            epPay.RecordProbeOutcome(true, 118.6, now.AddSeconds(-10));
+            epAuth.RecordProbeOutcome(true, 42.1, now.AddSeconds(-8));
+            epSql.RecordProbeOutcome(true, 4.8, now.AddSeconds(-9));
+            epGw.RecordProbeOutcome(true, 2.1, now.AddSeconds(-6));
+
+            await dbContext.MonitoredEndpoints.AddRangeAsync([epCore, epPay, epAuth, epSql, epGw], cancellationToken);
+
+            var resolvedIncident = new TelemetryIncident(
                 PaymentsApiId,
-                ts,
-                ProbeProtocol.Http,
-                !isBurstFail,
-                isBurstFail ? 503 : 200,
-                2.0,
-                8.2,
-                86.0 + (i % 5) * 16.0,
-                104.0 + (i % 5) * 23.0,
-                312,
-                isBurstFail ? ProbeErrorCategory.HttpStatusMismatch : ProbeErrorCategory.None,
-                isBurstFail ? "Transient 503 upstream burst" : null,
-                "seed-worker-01"));
-            historicalBatch.Add(new ProbeSample(SqlTcpId, ts, ProbeProtocol.Tcp, true, null, 0.3, 3.1 + (i % 4) * 0.8, 0, 3.4 + (i % 4) * 0.8, 0, ProbeErrorCategory.None, null, "seed-worker-02"));
+                IncidentSeverity.Warning,
+                "Transient 503 Latency Spike on Payments Settlement Engine",
+                "Short upstream saturation burst exceeded 320 ms SLA threshold; automatically recovered on subsequent healthy probes.",
+                2,
+                482.5,
+                now.AddMinutes(-42));
+            resolvedIncident.Acknowledge("On-Call SRE", now.AddMinutes(-39));
+            resolvedIncident.Resolve("Latency returned to nominal baseline (118 ms).", now.AddMinutes(-34));
+
+            await dbContext.Incidents.AddAsync(resolvedIncident, cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            var historicalBatch = new List<ProbeSample>(45);
+            for (var i = 0; i < 15; i++)
+            {
+                var ts = now.AddMinutes(-(i * 3 + 1));
+                historicalBatch.Add(new ProbeSample(CoreApiId, ts, ProbeProtocol.Http, true, 200, 1.1, 4.4, 21.5 + (i % 6) * 3.0, 28.0 + (i % 6) * 4.1, 248, ProbeErrorCategory.None, null, "seed-worker-01"));
+                var isBurstFail = i == 6;
+                historicalBatch.Add(new ProbeSample(
+                    PaymentsApiId,
+                    ts,
+                    ProbeProtocol.Http,
+                    !isBurstFail,
+                    isBurstFail ? 503 : 200,
+                    2.0,
+                    8.2,
+                    86.0 + (i % 5) * 16.0,
+                    104.0 + (i % 5) * 23.0,
+                    312,
+                    isBurstFail ? ProbeErrorCategory.HttpStatusMismatch : ProbeErrorCategory.None,
+                    isBurstFail ? "Transient 503 upstream burst" : null,
+                    "seed-worker-01"));
+                historicalBatch.Add(new ProbeSample(SqlTcpId, ts, ProbeProtocol.Tcp, true, null, 0.3, 3.1 + (i % 4) * 0.8, 0, 3.4 + (i % 4) * 0.8, 0, ProbeErrorCategory.None, null, "seed-worker-02"));
+            }
+
+            await sampleStore.BulkInsertAsync(historicalBatch, cancellationToken);
+            logger.LogInformation("Seeded PulseTrack endpoints, historical time-series batch ({Count} samples), and incident log.", historicalBatch.Count);
         }
 
-        await sampleStore.BulkInsertAsync(historicalBatch, cancellationToken);
-        logger.LogInformation("Seeded PulseTrack endpoints, historical time-series batch ({Count} samples), and incident log.", historicalBatch.Count);
+        if (!await dbContext.AlertChannels.AnyAsync(cancellationToken))
+        {
+            var slackSimulator = new AlertChannel(
+                "SRE Slack Simulator (#incidents)",
+                AlertChannelType.Slack,
+                $"{baseUrl}/api/v1/alerts/simulator/slack",
+                "pt_sim_slack_secret_2026",
+                IncidentSeverity.Warning,
+                cooldownMinutes: 5,
+                isEnabled: true,
+                id: SlackSimulatorChannelId,
+                createdAtUtc: now);
+
+            var webhookSimulator = new AlertChannel(
+                "Pager / Ops Webhook Simulator",
+                AlertChannelType.GenericWebhook,
+                $"{baseUrl}/api/v1/alerts/simulator/webhook",
+                "pt_sim_webhook_secret_2026",
+                IncidentSeverity.Critical,
+                cooldownMinutes: 5,
+                isEnabled: true,
+                id: WebhookSimulatorChannelId,
+                createdAtUtc: now);
+
+            await dbContext.AlertChannels.AddRangeAsync([slackSimulator, webhookSimulator], cancellationToken);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            logger.LogInformation("Seeded default PulseTrack Slack and GenericWebhook simulator alert channels.");
+        }
     }
 }
