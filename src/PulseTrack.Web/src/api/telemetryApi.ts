@@ -1,4 +1,7 @@
 import type {
+  AlertChannelDto,
+  AlertDispatchLogDto,
+  CreateAlertChannelRequest,
   CreateEndpointRequest,
   IncidentDto,
   LiveProbeEventDto,
@@ -92,5 +95,33 @@ export const telemetryApi = {
     requestJson<IncidentDto>(`/api/v1/incidents/${id}/resolve`, {
       method: "POST",
       body: JSON.stringify({ resolutionNote })
-    })
+    }),
+
+  getAlertChannels: () => requestJson<AlertChannelDto[]>("/api/v1/alerts/channels"),
+
+  createAlertChannel: (payload: CreateAlertChannelRequest) =>
+    requestJson<AlertChannelDto>("/api/v1/alerts/channels", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+
+  toggleAlertChannel: (id: string, isEnabled?: boolean) =>
+    requestJson<AlertChannelDto>(`/api/v1/alerts/channels/${id}/toggle`, {
+      method: "PATCH",
+      body: JSON.stringify(isEnabled === undefined ? {} : { isEnabled })
+    }),
+
+  deleteAlertChannel: (id: string) =>
+    requestJson<void>(`/api/v1/alerts/channels/${id}`, { method: "DELETE" }),
+
+  sendTestAlert: (id: string) =>
+    requestJson<AlertDispatchLogDto>(`/api/v1/alerts/channels/${id}/test`, { method: "POST" }),
+
+  getAlertDispatches: (channelId?: string, limit = 60) => {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (channelId) {
+      params.set("channelId", channelId);
+    }
+    return requestJson<AlertDispatchLogDto[]>(`/api/v1/alerts/dispatches?${params.toString()}`);
+  }
 };

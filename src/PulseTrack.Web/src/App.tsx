@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { telemetryApi } from "./api/telemetryApi";
+import { AlertsView } from "./features/alerts/AlertsView";
 import { DashboardView } from "./features/dashboard/DashboardView";
 import { EndpointsView } from "./features/endpoints/EndpointsView";
 import { IncidentsView } from "./features/incidents/IncidentsView";
 import { LiveStreamView } from "./features/stream/LiveStreamView";
 import { createTelemetryStream, type StreamConnectionStatus } from "./realtime/signalRClient";
 import type {
+  AlertChannelDto,
+  AlertDispatchLogDto,
+  CreateAlertChannelRequest,
   CreateEndpointRequest,
   IncidentDto,
   LiveProbeEventDto,
@@ -13,7 +17,7 @@ import type {
   TelemetryOverviewDto
 } from "./types/telemetry";
 
-type TabKey = "dashboard" | "endpoints" | "stream" | "incidents";
+type TabKey = "dashboard" | "endpoints" | "stream" | "incidents" | "alerts";
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
@@ -22,27 +26,43 @@ export function App() {
   const [endpoints, setEndpoints] = useState<MonitoredEndpointDto[]>([]);
   const [incidents, setIncidents] = useState<IncidentDto[]>([]);
   const [liveSamples, setLiveSamples] = useState<LiveProbeEventDto[]>([]);
+  const [alertChannels, setAlertChannels] = useState<AlertChannelDto[]>([]);
+  const [alertDispatches, setAlertDispatches] = useState<AlertDispatchLogDto[]>([]);
   const [streamStatus, setStreamStatus] = useState<StreamConnectionStatus>("connecting");
   const [streamPaused, setStreamPaused] = useState(false);
   const [probingId, setProbingId] = useState<string | null>(null);
+  const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const pausedRef = useRef(streamPaused);
   pausedRef.current = streamPaused;
 
+  const loadAlerts = useCallback(async () => {
+    const [channels, dispatches] = await Promise.all([
+      telemetryApi.getAlertChannels(),
+      telemetryApi.getAlertDispatches(undefined, 80)
+    ]);
+    setAlertChannels(channels);
+    setAlertDispatches(dispatches);
+  }, []);
+
   const loadSnapshot = useCallback(async (winMinutes: number) => {
     try {
       setError(null);
-      const [ov, eps, incs, recent] = await Promise.all([
+      const [ov, eps, incs, recent, channels, dispatches] = await Promise.all([
         telemetryApi.getOverview(winMinutes),
         telemetryApi.getEndpoints(),
         telemetryApi.getIncidents(),
-        telemetryApi.getRecentSamples(80)
+        telemetryApi.getRecentSamples(80),
+        telemetryApi.getAlertChannels(),
+        telemetryApi.getAlertDispatches(undefined, 80)
       ]);
       setOverview(ov);
       setEndpoints(eps);
       setIncidents(incs);
       setLiveSamples(recent);
+      setAlertChannels(channels);
+      setAlertDispatches(dispatches);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load telemetry snapshot.");
     }
@@ -77,6 +97,9 @@ export function App() {
           const exists = prev.some((i) => i.id === incident.id);
           return exists ? prev.map((i) => (i.id === incident.id ? incident : i)) : [incident, ...prev];
         });
+        void loadAlerts().catch(() => {
+          // ignore background refresh errors
+        });
       },
       onBatchFlush: (stats) => {
         setOverview((prev) =>
@@ -105,7 +128,7 @@ export function App() {
     return () => {
       void connection.stop();
     };
-  }, []);
+  }, [loadAlerts]);
 
   async function handleProbeNow(endpointId: string) {
     setProbingId(endpointId);
@@ -170,6 +193,58 @@ export function App() {
     }
   }
 
+  async function handleCreateAlertChannel(req: CreateAlertChannelRequest) {
+    setError(null);
+    try {
+      await telemetryApi.createAlertChannel(req);
+      await loadAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create alert channel.");
+    }
+  }
+
+  async function handleToggleAlertChannel(channel: AlertChannelDto) {
+    setError(null);
+    try {
+      await telemetryApi.toggleAlertChannel(channel.id, !channel.isEnabled);
+      await loadAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to toggle alert channel.");
+    }
+  }
+
+  async function handleDeleteAlertChannel(id: string) {
+    setError(null);
+    try {
+      await telemetryApi.deleteAlertChannel(id);
+      await loadAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete alert channel.");
+    }
+  }
+
+  async function handleSendTestAlert(id: string) {
+    setTestingChannelId(id);
+    setError(null);
+    try {
+      await telemetryApi.sendTestAlert(id);
+      await loadAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to dispatch test alert.");
+    } finally {
+      setTestingChannelId(null);
+    }
+  }
+
+  async function handleRefreshDispatches() {
+    setError(null);
+    try {
+      await loadAlerts();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to refresh alert dispatches.");
+    }
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -190,6 +265,9 @@ export function App() {
           </button>
           <button className={`nav-btn ${activeTab === "incidents" ? "active" : ""}`} onClick={() => setActiveTab("incidents")}>
             Incidents ({incidents.filter((i) => i.status !== "Resolved").length})
+          </button>
+          <button className={`nav-btn ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
+            Alerts ({alertChannels.filter((c) => c.isEnabled).length})
           </button>
         </nav>
 
@@ -241,6 +319,19 @@ export function App() {
             incidents={incidents}
             onAcknowledge={handleAcknowledge}
             onResolve={handleResolve}
+          />
+        )}
+
+        {activeTab === "alerts" && (
+          <AlertsView
+            channels={alertChannels}
+            dispatches={alertDispatches}
+            testingChannelId={testingChannelId}
+            onCreateChannel={handleCreateAlertChannel}
+            onToggleChannel={handleToggleAlertChannel}
+            onDeleteChannel={handleDeleteAlertChannel}
+            onSendTestAlert={handleSendTestAlert}
+            onRefreshDispatches={handleRefreshDispatches}
           />
         )}
       </main>

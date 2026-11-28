@@ -1,5 +1,7 @@
 export type ProbeProtocol = "Http" | "Https" | "Tcp";
 export type HealthState = "Unknown" | "Healthy" | "Degraded" | "Down";
+export type AlertChannelType = "Slack" | "Discord" | "GenericWebhook";
+export type IncidentSeverity = "Warning" | "Critical";
 
 export interface MonitoredEndpointDto {
   id: string;
@@ -136,3 +138,42 @@ export interface TelemetryOverviewDto {
   endpoints: EndpointPercentileMetricsDto[];
   latencySeries: TimeSeriesPointDto[];
 }
+
+export interface AlertChannelDto {
+  id: string;
+  name: string;
+  channelType: AlertChannelType;
+  targetUrl: string;
+  signingSecretPreview: string;
+  minSeverity: IncidentSeverity;
+  cooldownMinutes: number;
+  isEnabled: boolean;
+  lastNotifiedAtUtc: string | null;
+  createdAtUtc: string;
+}
+
+export interface CreateAlertChannelRequest {
+  name: string;
+  channelType: AlertChannelType;
+  targetUrl: string;
+  signingSecret: string;
+  minSeverity: IncidentSeverity;
+  cooldownMinutes: number;
+  isEnabled: boolean;
+}
+
+export interface AlertDispatchLogDto {
+  id: number;
+  alertChannelId: string;
+  channelName: string;
+  channelType: string;
+  incidentId: string | null;
+  eventType: string;
+  payloadJson: string;
+  signatureHeader: string;
+  httpStatusCode: number | null;
+  succeeded: boolean;
+  durationMs: number;
+  dispatchedAtUtc: string;
+}
+
