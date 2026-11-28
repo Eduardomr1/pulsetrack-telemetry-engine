@@ -1,0 +1,85 @@
+using Microsoft.AspNetCore.Mvc;
+using PulseTrack.Application.Abstractions;
+using PulseTrack.Application.DTOs;
+using PulseTrack.Application.Services;
+
+namespace PulseTrack.Api.Controllers;
+
+[ApiController]
+[Route("api/v1/telemetry")]
+public sealed class TelemetryController(
+    ITelemetryAnalyticsService analyticsService,
+    ITelemetryOrchestratorService orchestratorService,
+    ITelemetryBroadcaster broadcaster) : ControllerBase
+{
+    [HttpGet("overview")]
+    [ProducesResponseType(typeof(TelemetryOverviewDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<TelemetryOverviewDto>> GetOverview(
+        [FromQuery] int windowMinutes = 60,
+        CancellationToken cancellationToken = default)
+    {
+        var overview = await analyticsService.GetOverviewAsync(windowMinutes, cancellationToken);
+        return Ok(overview);
+    }
+
+    [HttpGet("metrics")]
+    [ProducesResponseType(typeof(IReadOnlyList<EndpointPercentileMetricsDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<EndpointPercentileMetricsDto>>> GetMetrics(
+        [FromQuery] int windowMinutes = 60,
+        [FromQuery] Guid? endpointId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var metrics = await analyticsService.GetEndpointMetricsAsync(windowMinutes, endpointId, cancellationToken);
+        return Ok(metrics);
+    }
+
+    [HttpGet("timeseries")]
+    [ProducesResponseType(typeof(IReadOnlyList<TimeSeriesPointDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<TimeSeriesPointDto>>> GetTimeSeries(
+        [FromQuery] Guid? endpointId = null,
+        [FromQuery] int windowMinutes = 60,
+        [FromQuery] int bucketMinutes = 5,
+        CancellationToken cancellationToken = default)
+    {
+        var points = await analyticsService.GetLatencyTimeSeriesAsync(endpointId, windowMinutes, bucketMinutes, cancellationToken);
+        return Ok(points);
+    }
+
+    [HttpGet("samples/recent")]
+    [ProducesResponseType(typeof(IReadOnlyList<LiveProbeEventDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<LiveProbeEventDto>>> GetRecentSamples(
+        [FromQuery] Guid? endpointId = null,
+        [FromQuery] int limit = 50,
+        CancellationToken cancellationToken = default)
+    {
+        var samples = await analyticsService.GetRecentSamplesAsync(endpointId, limit, cancellationToken);
+        return Ok(samples);
+    }
+
+    [HttpPost("batch")]
+    [ProducesResponseType(typeof(BatchIngestResultDto), StatusCodes.Status202Accepted)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<BatchIngestResultDto>> IngestBatch(
+        [FromBody] BatchIngestRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await orchestratorService.IngestExternalBatchAsync(request, cancellationToken);
+        return Accepted(result);
+    }
+
+    [HttpPost("relay/sample")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    public async Task<IActionResult> RelayLiveSample([FromBody] LiveProbeEventDto probeEvent, CancellationToken cancellationToken)
+    {
+        await broadcaster.BroadcastProbeSampleAsync(probeEvent, cancellationToken);
+        return Accepted();
+    }
+
+    [HttpPost("relay/incident")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    public async Task<IActionResult> RelayIncident([FromBody] IncidentDto incident, CancellationToken cancellationToken)
+    {
+        await broadcaster.BroadcastIncidentUpdateAsync(incident, cancellationToken);
+        return Accepted();
+    }
+}
