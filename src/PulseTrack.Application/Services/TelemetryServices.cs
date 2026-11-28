@@ -190,6 +190,7 @@ public sealed class TelemetryOrchestratorService(
     IProbeSampleStore sampleStore,
     ITelemetryIngestionChannel ingestionChannel,
     ITelemetryBroadcaster broadcaster,
+    IAlertDispatcher alertDispatcher,
     IUnitOfWork unitOfWork) : ITelemetryOrchestratorService
 {
     public async Task<LiveProbeEventDto> ProbeEndpointNowAsync(
@@ -213,6 +214,7 @@ public sealed class TelemetryOrchestratorService(
     {
         var transition = endpoint.RecordProbeOutcome(sample.IsSuccess, sample.TotalLatencyMs, sample.RecordedAtUtc);
         IncidentDto? incidentUpdate = null;
+        string? alertEventType = null;
 
         if (transition.ShouldOpenIncident)
         {
@@ -243,6 +245,7 @@ public sealed class TelemetryOrchestratorService(
                     incident.Severity.ToString(), incident.Status.ToString(),
                     incident.Title, incident.RootCauseSummary, incident.TriggeredByFailureCount,
                     incident.PeakLatencyMs, incident.OpenedAtUtc, null, null, null);
+                alertEventType = AlertEventTypes.IncidentOpened;
             }
         }
         else if (transition.ShouldResolveActiveIncident)
@@ -252,6 +255,7 @@ public sealed class TelemetryOrchestratorService(
             {
                 activeIncident.Resolve($"Auto-recovered with healthy probe ({sample.TotalLatencyMs:F1} ms).", sample.RecordedAtUtc);
                 incidentUpdate = IncidentService.MapIncident(activeIncident);
+                alertEventType = AlertEventTypes.IncidentResolved;
             }
         }
 
@@ -292,6 +296,10 @@ public sealed class TelemetryOrchestratorService(
         if (incidentUpdate is not null)
         {
             await broadcaster.BroadcastIncidentUpdateAsync(incidentUpdate, cancellationToken);
+            if (alertEventType is not null)
+            {
+                await alertDispatcher.DispatchIncidentAlertAsync(incidentUpdate, alertEventType, cancellationToken);
+            }
         }
 
         return liveEvent;
