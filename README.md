@@ -66,6 +66,8 @@ flowchart LR
 | **Real-Time SignalR Streaming** | Strongly typed `TelemetryHub` (`/hubs/telemetry`) pushes `ReceiveProbeSample`, `ReceiveIncidentUpdate`, and `ReceiveBatchFlushStats` to the React SPA with automatic reconnection. |
 | **Automated Incident State Machine** | `MonitoredEndpoint.RecordProbeOutcome(...)` tracks consecutive failures and SLA latency thresholds, automatically opening `Critical`/`Warning` incidents and auto-resolving them upon healthy recovery. |
 | **HMAC-SHA256 Alert Notification Engine** | `AlertDispatcherService` & `AlertPayloadBuilder` automatically dispatch severity-filtered, cooldown-protected alerts formatted as **Slack Block Kit**, **Discord Embeds**, or **Generic JSON Webhooks** signed with `X-PulseTrack-Signature-256` (`HMAC-SHA256`), verifiable locally via `/api/v1/alerts/simulator/{channelType}` and audited in `telemetry.AlertDispatchLogs`. |
+| **SLO Error-Budget & Burn-Rate Engine** | `SloPolicy` & `DapperSloEvaluationService` evaluate rolling 7d/30d availability error budgets, multi-threshold burn rates (`SlowBurnThreshold` / `FastBurnThreshold`), and P95 latency compliance (`Compliant`, `Burning`, `Breached`) persisted in `telemetry.SloPolicies`. |
+| **Maintenance Windows & Alert Silencing** | `MaintenanceWindow` (`telemetry.MaintenanceWindows`) supports global and per-endpoint scheduled silences; `TelemetryOrchestratorService` automatically suppresses incident creation and webhook alert dispatches during active windows while continuing to ingest and stream probe telemetry. |
 | **SRE Percentiles & Apdex** | Dapper analytics & SQL Server `PERCENTILE_CONT` stored procedure (`telemetry.usp_GetEndpointPercentiles`) compute exact `P50`, `P95`, `P99`, SLA Availability %, and Apdex scores. |
 | **RFC 7807 ProblemDetails** | Centralized `GlobalExceptionHandler` (`IExceptionHandler`) + `FluentValidationActionFilter` emitting `application/problem+json` with `traceId` and `errorCode`. |
 
@@ -126,6 +128,10 @@ docker compose up --build
 | `POST` | `/api/v1/alerts/channels/{id}/test` | Send a signed synthetic `alert.test` webhook and return the recorded dispatch log |
 | `GET` | `/api/v1/alerts/dispatches` | Inspect recent HMAC-signed alert dispatches, HTTP statuses, payloads, and latency (`?channelId=&limit=`) |
 | `POST` | `/api/v1/alerts/simulator/{channelType}` | Built-in Slack/Discord/Webhook receiver validating `X-PulseTrack-Signature-256` (`202 Accepted` or `401 Unauthorized`) |
+| `GET` | `/api/v1/slo/status` | Evaluate SLO compliance, remaining error budget %, burn rate, and P95 latency status across endpoints (`?endpointId=`) |
+| `PUT` | `/api/v1/slo/policies/{endpointId}` | Create or update an endpoint's rolling SLO policy (availability target, P95 latency target, window days, slow/fast burn thresholds) |
+| `GET/POST` | `/api/v1/maintenance` | List or schedule global/per-endpoint maintenance windows (`?includePast=&includeCancelled=&endpointId=`) |
+| `POST` | `/api/v1/maintenance/{id}/cancel` | Cancel an active or scheduled maintenance window to immediately resume incident alerting |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveProbeSample` | Live probe telemetry packet stream |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveIncidentUpdate` | Live incident creation/ack/auto-resolution notifications |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveBatchFlushStats` | Live SQL batch flush throughput metrics |
