@@ -102,5 +102,26 @@ WHEN NOT MATCHED THEN
     VALUES (src.[Id], src.[Name], src.[ChannelType], src.[TargetUrl], src.[SigningSecret], src.[MinSeverity], src.[CooldownMinutes], src.[IsEnabled], SYSUTCDATETIME());
 GO
 
+-- Seed realistic SLO Policies for default endpoints idempotently
+DECLARE @SloCore UNIQUEIDENTIFIER = 'E4000000-0000-0000-0000-000000000001';
+DECLARE @SloPay  UNIQUEIDENTIFIER = 'E4000000-0000-0000-0000-000000000002';
+DECLARE @SloSql  UNIQUEIDENTIFIER = 'E4000000-0000-0000-0000-000000000003';
+DECLARE @SloAuth UNIQUEIDENTIFIER = 'E4000000-0000-0000-0000-000000000004';
+DECLARE @SloGw   UNIQUEIDENTIFIER = 'E4000000-0000-0000-0000-000000000005';
+
+MERGE [telemetry].[SloPolicies] AS target
+USING (VALUES
+    (@SloCore, 'A1000000-0000-0000-0000-000000000001', N'Core Gateway 30d Tier-1 SLO',        99.9,  250, 30, 6.0, 2.0, 1),
+    (@SloPay,  'A1000000-0000-0000-0000-000000000002', N'Payments Settlement 30d Tier-0 SLO', 99.95, 320, 30, 6.0, 2.0, 1),
+    (@SloSql,  'A1000000-0000-0000-0000-000000000003', N'Primary SQL Socket 30d Tier-0 SLO',  99.99, 100, 30, 6.0, 2.0, 1),
+    (@SloAuth, 'A1000000-0000-0000-0000-000000000004', N'Identity Edge 7d Fast-Feedback SLO', 99.9,  200,  7, 6.0, 2.0, 1),
+    (@SloGw,   'A1000000-0000-0000-0000-000000000005', N'Staging Ingress 7d Baseline SLO',    99.5,  120,  7, 6.0, 2.0, 1)
+) AS src ([Id], [EndpointId], [Name], [TargetAvailabilityPct], [TargetP95LatencyMs], [WindowDays], [FastBurnThreshold], [SlowBurnThreshold], [IsEnabled])
+ON target.[EndpointId] = src.[EndpointId]
+WHEN NOT MATCHED THEN
+    INSERT ([Id], [EndpointId], [Name], [TargetAvailabilityPct], [TargetP95LatencyMs], [WindowDays], [FastBurnThreshold], [SlowBurnThreshold], [IsEnabled], [CreatedAtUtc])
+    VALUES (src.[Id], src.[EndpointId], src.[Name], src.[TargetAvailabilityPct], src.[TargetP95LatencyMs], src.[WindowDays], src.[FastBurnThreshold], src.[SlowBurnThreshold], src.[IsEnabled], SYSUTCDATETIME());
+GO
+
 PRINT N'[PulseTrack] 03_seed_data.sql applied successfully.';
 GO

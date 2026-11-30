@@ -229,5 +229,61 @@ BEGIN
 END
 GO
 
+/* ----------------------------------------------------------------------------
+   7. SLO Policies (Availability & P95 Latency Objectives with Burn-Rate Guards)
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'telemetry.SloPolicies', N'U') IS NULL
+BEGIN
+    CREATE TABLE [telemetry].[SloPolicies] (
+        [Id]                    UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_SloPolicies] PRIMARY KEY,
+        [EndpointId]            UNIQUEIDENTIFIER NOT NULL,
+        [Name]                  NVARCHAR(140)    NOT NULL,
+        [TargetAvailabilityPct] FLOAT            NOT NULL CONSTRAINT [DF_SloPolicies_TargetAvail] DEFAULT (99.9),
+        [TargetP95LatencyMs]    INT              NOT NULL CONSTRAINT [DF_SloPolicies_TargetP95] DEFAULT (300),
+        [WindowDays]            INT              NOT NULL CONSTRAINT [DF_SloPolicies_WindowDays] DEFAULT (30),
+        [FastBurnThreshold]     FLOAT            NOT NULL CONSTRAINT [DF_SloPolicies_FastBurn] DEFAULT (6.0),
+        [SlowBurnThreshold]     FLOAT            NOT NULL CONSTRAINT [DF_SloPolicies_SlowBurn] DEFAULT (2.0),
+        [IsEnabled]             BIT              NOT NULL CONSTRAINT [DF_SloPolicies_Enabled] DEFAULT (1),
+        [CreatedAtUtc]          DATETIME2(3)     NOT NULL CONSTRAINT [DF_SloPolicies_Created] DEFAULT (SYSUTCDATETIME()),
+        [UpdatedAtUtc]          DATETIME2(3)     NULL,
+        CONSTRAINT [UQ_SloPolicies_EndpointId] UNIQUE ([EndpointId]),
+        CONSTRAINT [CK_SloPolicies_Availability] CHECK ([TargetAvailabilityPct] > 90.0 AND [TargetAvailabilityPct] <= 99.999),
+        CONSTRAINT [CK_SloPolicies_Latency] CHECK ([TargetP95LatencyMs] BETWEEN 10 AND 60000),
+        CONSTRAINT [CK_SloPolicies_WindowDays] CHECK ([WindowDays] BETWEEN 1 AND 90),
+        CONSTRAINT [CK_SloPolicies_BurnThresholds] CHECK ([SlowBurnThreshold] > 0 AND [FastBurnThreshold] > [SlowBurnThreshold]),
+        CONSTRAINT [FK_SloPolicies_Endpoint] FOREIGN KEY ([EndpointId]) REFERENCES [telemetry].[MonitoredEndpoints]([Id]) ON DELETE CASCADE
+    );
+END
+GO
+
+/* ----------------------------------------------------------------------------
+   8. Maintenance Windows (Global & Per-Endpoint Alert Suppression Schedules)
+   ---------------------------------------------------------------------------- */
+IF OBJECT_ID(N'telemetry.MaintenanceWindows', N'U') IS NULL
+BEGIN
+    CREATE TABLE [telemetry].[MaintenanceWindows] (
+        [Id]           UNIQUEIDENTIFIER NOT NULL CONSTRAINT [PK_MaintenanceWindows] PRIMARY KEY,
+        [EndpointId]   UNIQUEIDENTIFIER NULL,
+        [Title]        NVARCHAR(160)    NOT NULL,
+        [Reason]       NVARCHAR(500)    NOT NULL,
+        [StartsAtUtc]  DATETIME2(3)     NOT NULL,
+        [EndsAtUtc]    DATETIME2(3)     NOT NULL,
+        [CreatedBy]    NVARCHAR(120)    NOT NULL,
+        [IsCancelled]  BIT              NOT NULL CONSTRAINT [DF_MaintenanceWindows_Cancelled] DEFAULT (0),
+        [CreatedAtUtc] DATETIME2(3)     NOT NULL CONSTRAINT [DF_MaintenanceWindows_Created] DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT [CK_MaintenanceWindows_Range] CHECK ([EndsAtUtc] > [StartsAtUtc]),
+        CONSTRAINT [FK_MaintenanceWindows_Endpoint] FOREIGN KEY ([EndpointId]) REFERENCES [telemetry].[MonitoredEndpoints]([Id]) ON DELETE CASCADE
+    );
+END
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_MaintenanceWindows_Active' AND object_id = OBJECT_ID(N'telemetry.MaintenanceWindows'))
+BEGIN
+    CREATE NONCLUSTERED INDEX [IX_MaintenanceWindows_Active]
+        ON [telemetry].[MaintenanceWindows] ([EndpointId], [StartsAtUtc], [EndsAtUtc])
+        WHERE [IsCancelled] = 0;
+END
+GO
+
 PRINT N'[PulseTrack] 01_schema_timeseries.sql applied successfully.';
 GO
