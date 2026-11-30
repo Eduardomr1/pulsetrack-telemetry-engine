@@ -18,6 +18,11 @@ public sealed class DatabaseSeeder(
     public static readonly Guid GatewayTcpId = Guid.Parse("A1000000-0000-0000-0000-000000000005");
     public static readonly Guid SlackSimulatorChannelId = Guid.Parse("C3000000-0000-0000-0000-000000000001");
     public static readonly Guid WebhookSimulatorChannelId = Guid.Parse("C3000000-0000-0000-0000-000000000002");
+    public static readonly Guid SloCoreApiId = Guid.Parse("E4000000-0000-0000-0000-000000000001");
+    public static readonly Guid SloPaymentsApiId = Guid.Parse("E4000000-0000-0000-0000-000000000002");
+    public static readonly Guid SloSqlTcpId = Guid.Parse("E4000000-0000-0000-0000-000000000003");
+    public static readonly Guid SloAuthApiId = Guid.Parse("E4000000-0000-0000-0000-000000000004");
+    public static readonly Guid SloGatewayTcpId = Guid.Parse("E4000000-0000-0000-0000-000000000005");
 
     public async Task SeedAsync(string? selfPingBaseUrl = null, CancellationToken cancellationToken = default)
     {
@@ -110,6 +115,49 @@ public sealed class DatabaseSeeder(
             await dbContext.AlertChannels.AddRangeAsync([slackSimulator, webhookSimulator], cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
             logger.LogInformation("Seeded default PulseTrack Slack and GenericWebhook simulator alert channels.");
+        }
+
+        if (!await dbContext.SloPolicies.AnyAsync(cancellationToken))
+        {
+            var existingEndpointIds = await dbContext.MonitoredEndpoints
+                .AsNoTracking()
+                .Select(e => e.Id)
+                .ToListAsync(cancellationToken);
+
+            var endpointSet = existingEndpointIds.ToHashSet();
+            var defaultPolicies = new List<SloPolicy>();
+
+            if (endpointSet.Contains(CoreApiId))
+            {
+                defaultPolicies.Add(new SloPolicy(CoreApiId, "Core Gateway 30d Tier-1 SLO", 99.9, 250, 30, 6.0, 2.0, true, SloCoreApiId, now));
+            }
+
+            if (endpointSet.Contains(PaymentsApiId))
+            {
+                defaultPolicies.Add(new SloPolicy(PaymentsApiId, "Payments Settlement 30d Tier-0 SLO", 99.95, 320, 30, 6.0, 2.0, true, SloPaymentsApiId, now));
+            }
+
+            if (endpointSet.Contains(SqlTcpId))
+            {
+                defaultPolicies.Add(new SloPolicy(SqlTcpId, "Primary SQL Socket 30d Tier-0 SLO", 99.99, 100, 30, 6.0, 2.0, true, SloSqlTcpId, now));
+            }
+
+            if (endpointSet.Contains(AuthApiId))
+            {
+                defaultPolicies.Add(new SloPolicy(AuthApiId, "Identity Edge 7d Fast-Feedback SLO", 99.9, 200, 7, 6.0, 2.0, true, SloAuthApiId, now));
+            }
+
+            if (endpointSet.Contains(GatewayTcpId))
+            {
+                defaultPolicies.Add(new SloPolicy(GatewayTcpId, "Staging Ingress 7d Baseline SLO", 99.5, 120, 7, 6.0, 2.0, true, SloGatewayTcpId, now));
+            }
+
+            if (defaultPolicies.Count > 0)
+            {
+                await dbContext.SloPolicies.AddRangeAsync(defaultPolicies, cancellationToken);
+                await dbContext.SaveChangesAsync(cancellationToken);
+                logger.LogInformation("Seeded {Count} default PulseTrack SLO error-budget policies.", defaultPolicies.Count);
+            }
         }
     }
 }

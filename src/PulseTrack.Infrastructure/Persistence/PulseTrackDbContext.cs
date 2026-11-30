@@ -11,6 +11,8 @@ public sealed class PulseTrackDbContext(DbContextOptions<PulseTrackDbContext> op
     public DbSet<TelemetryIncident> Incidents => Set<TelemetryIncident>();
     public DbSet<AlertChannel> AlertChannels => Set<AlertChannel>();
     public DbSet<AlertDispatchLog> AlertDispatchLogs => Set<AlertDispatchLog>();
+    public DbSet<SloPolicy> SloPolicies => Set<SloPolicy>();
+    public DbSet<MaintenanceWindow> MaintenanceWindows => Set<MaintenanceWindow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -123,6 +125,44 @@ public sealed class PulseTrackDbContext(DbContextOptions<PulseTrackDbContext> op
             .WithMany()
             .HasForeignKey(x => x.IncidentId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        var sloPolicy = modelBuilder.Entity<SloPolicy>();
+        if (isSqlServer)
+        {
+            sloPolicy.ToTable("SloPolicies", "telemetry");
+        }
+        else
+        {
+            sloPolicy.ToTable("SloPolicies");
+        }
+
+        sloPolicy.HasKey(x => x.Id);
+        sloPolicy.Property(x => x.Name).HasMaxLength(140).IsRequired();
+        sloPolicy.HasIndex(x => x.EndpointId).IsUnique();
+        sloPolicy.HasOne(x => x.Endpoint)
+            .WithMany()
+            .HasForeignKey(x => x.EndpointId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        var maintenanceWindow = modelBuilder.Entity<MaintenanceWindow>();
+        if (isSqlServer)
+        {
+            maintenanceWindow.ToTable("MaintenanceWindows", "telemetry");
+        }
+        else
+        {
+            maintenanceWindow.ToTable("MaintenanceWindows");
+        }
+
+        maintenanceWindow.HasKey(x => x.Id);
+        maintenanceWindow.Property(x => x.Title).HasMaxLength(160).IsRequired();
+        maintenanceWindow.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+        maintenanceWindow.Property(x => x.CreatedBy).HasMaxLength(120).IsRequired();
+        maintenanceWindow.HasIndex(x => new { x.EndpointId, x.IsCancelled, x.StartsAtUtc, x.EndsAtUtc });
+        maintenanceWindow.HasOne(x => x.Endpoint)
+            .WithMany()
+            .HasForeignKey(x => x.EndpointId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 

@@ -121,6 +121,49 @@ namespace PulseTrack.Infrastructure.Persistence.Migrations
                     b.ToTable("AlertDispatchLogs", "telemetry");
                 });
 
+            modelBuilder.Entity("PulseTrack.Domain.Entities.MaintenanceWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<Guid?>("EndpointId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("EndsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndpointId", "IsCancelled", "StartsAtUtc", "EndsAtUtc");
+
+                    b.ToTable("MaintenanceWindows", "telemetry");
+                });
+
             modelBuilder.Entity("PulseTrack.Domain.Entities.MonitoredEndpoint", b =>
                 {
                     b.Property<Guid>("Id")
@@ -267,6 +310,52 @@ namespace PulseTrack.Infrastructure.Persistence.Migrations
                     b.ToTable("ProbeSamples", "telemetry");
                 });
 
+            modelBuilder.Entity("PulseTrack.Domain.Entities.SloPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EndpointId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<double>("FastBurnThreshold")
+                        .HasColumnType("float");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(140)
+                        .HasColumnType("nvarchar(140)");
+
+                    b.Property<double>("SlowBurnThreshold")
+                        .HasColumnType("float");
+
+                    b.Property<double>("TargetAvailabilityPct")
+                        .HasColumnType("float");
+
+                    b.Property<int>("TargetP95LatencyMs")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("WindowDays")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndpointId")
+                        .IsUnique();
+
+                    b.ToTable("SloPolicies", "telemetry");
+                });
+
             modelBuilder.Entity("PulseTrack.Domain.Entities.TelemetryIncident", b =>
                 {
                     b.Property<Guid>("Id")
@@ -338,6 +427,16 @@ namespace PulseTrack.Infrastructure.Persistence.Migrations
                     b.Navigation("AlertChannel");
                 });
 
+            modelBuilder.Entity("PulseTrack.Domain.Entities.MaintenanceWindow", b =>
+                {
+                    b.HasOne("PulseTrack.Domain.Entities.MonitoredEndpoint", "Endpoint")
+                        .WithMany()
+                        .HasForeignKey("EndpointId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Endpoint");
+                });
+
             modelBuilder.Entity("PulseTrack.Domain.Entities.ProbeSample", b =>
                 {
                     b.HasOne("PulseTrack.Domain.Entities.MonitoredEndpoint", null)
@@ -345,6 +444,17 @@ namespace PulseTrack.Infrastructure.Persistence.Migrations
                         .HasForeignKey("EndpointId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PulseTrack.Domain.Entities.SloPolicy", b =>
+                {
+                    b.HasOne("PulseTrack.Domain.Entities.MonitoredEndpoint", "Endpoint")
+                        .WithMany()
+                        .HasForeignKey("EndpointId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Endpoint");
                 });
 
             modelBuilder.Entity("PulseTrack.Domain.Entities.TelemetryIncident", b =>

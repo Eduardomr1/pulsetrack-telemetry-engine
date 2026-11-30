@@ -49,6 +49,9 @@ public static class DependencyInjection
         services.AddScoped<IIncidentRepository, IncidentRepository>();
         services.AddScoped<IAlertRepository, AlertRepository>();
         services.AddScoped<IAlertDispatcher, AlertDispatcherService>();
+        services.AddScoped<ISloRepository, SloRepository>();
+        services.AddScoped<IMaintenanceWindowRepository, MaintenanceWindowRepository>();
+        services.AddScoped<ISloEvaluationService, DapperSloEvaluationService>();
         services.AddScoped<IProbeSampleStore, SqlServerBatchSampleStore>();
         services.AddScoped<ITelemetryAnalyticsService, DapperTelemetryAnalyticsService>();
         services.AddScoped<DatabaseSeeder>();
