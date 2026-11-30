@@ -186,6 +186,7 @@ public sealed class IncidentService(
 public sealed class TelemetryOrchestratorService(
     IMonitoredEndpointRepository endpointRepository,
     IIncidentRepository incidentRepository,
+    IMaintenanceService maintenanceService,
     IProbeExecutor probeExecutor,
     IProbeSampleStore sampleStore,
     ITelemetryIngestionChannel ingestionChannel,
@@ -213,10 +214,15 @@ public sealed class TelemetryOrchestratorService(
         CancellationToken cancellationToken = default)
     {
         var transition = endpoint.RecordProbeOutcome(sample.IsSuccess, sample.TotalLatencyMs, sample.RecordedAtUtc);
+        var isInMaintenance = await maintenanceService.IsEndpointInMaintenanceAsync(
+            endpoint.Id,
+            sample.RecordedAtUtc,
+            cancellationToken);
+
         IncidentDto? incidentUpdate = null;
         string? alertEventType = null;
 
-        if (transition.ShouldOpenIncident)
+        if (!isInMaintenance && transition.ShouldOpenIncident)
         {
             var existingActive = await incidentRepository.GetActiveByEndpointIdAsync(endpoint.Id, cancellationToken);
             if (existingActive is null)
@@ -255,7 +261,10 @@ public sealed class TelemetryOrchestratorService(
             {
                 activeIncident.Resolve($"Auto-recovered with healthy probe ({sample.TotalLatencyMs:F1} ms).", sample.RecordedAtUtc);
                 incidentUpdate = IncidentService.MapIncident(activeIncident);
-                alertEventType = AlertEventTypes.IncidentResolved;
+                if (!isInMaintenance)
+                {
+                    alertEventType = AlertEventTypes.IncidentResolved;
+                }
             }
         }
 

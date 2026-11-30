@@ -13,6 +13,7 @@ public static class DependencyInjection
         services.AddScoped<IEndpointManagementService, EndpointManagementService>();
         services.AddScoped<IIncidentService, IncidentService>();
         services.AddScoped<IAlertManagementService, AlertManagementService>();
+        services.AddScoped<IMaintenanceService, MaintenanceService>();
         services.AddScoped<ITelemetryOrchestratorService, TelemetryOrchestratorService>();
 
         return services;
