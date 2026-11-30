@@ -47,3 +47,10 @@ public enum AlertChannelType
     GenericWebhook = 2
 }
 
+public enum SloComplianceState
+{
+    Compliant = 0,
+    Burning = 1,
+    Breached = 2
+}
+
