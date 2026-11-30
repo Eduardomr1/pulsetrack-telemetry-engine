@@ -3,10 +3,14 @@ import type {
   AlertDispatchLogDto,
   CreateAlertChannelRequest,
   CreateEndpointRequest,
+  CreateMaintenanceWindowRequest,
   IncidentDto,
   LiveProbeEventDto,
+  MaintenanceWindowDto,
   MonitoredEndpointDto,
-  TelemetryOverviewDto
+  SloComplianceStatusDto,
+  TelemetryOverviewDto,
+  UpsertSloPolicyRequest
 } from "../types/telemetry";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -123,5 +127,35 @@ export const telemetryApi = {
       params.set("channelId", channelId);
     }
     return requestJson<AlertDispatchLogDto[]>(`/api/v1/alerts/dispatches?${params.toString()}`);
-  }
+  },
+
+  getSloStatus: (endpointId?: string) => {
+    const query = endpointId ? `?endpointId=${encodeURIComponent(endpointId)}` : "";
+    return requestJson<SloComplianceStatusDto[]>(`/api/v1/slo/status${query}`);
+  },
+
+  upsertSloPolicy: (endpointId: string, payload: UpsertSloPolicyRequest) =>
+    requestJson<SloComplianceStatusDto>(`/api/v1/slo/policies/${endpointId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    }),
+
+  getMaintenanceWindows: (includePast = true, includeCancelled = true) => {
+    const params = new URLSearchParams({
+      includePast: String(includePast),
+      includeCancelled: String(includeCancelled)
+    });
+    return requestJson<MaintenanceWindowDto[]>(`/api/v1/maintenance?${params.toString()}`);
+  },
+
+  createMaintenanceWindow: (payload: CreateMaintenanceWindowRequest) =>
+    requestJson<MaintenanceWindowDto>("/api/v1/maintenance", {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }),
+
+  cancelMaintenanceWindow: (id: string) =>
+    requestJson<MaintenanceWindowDto>(`/api/v1/maintenance/${id}/cancel`, {
+      method: "POST"
+    })
 };

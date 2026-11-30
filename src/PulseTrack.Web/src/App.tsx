@@ -4,6 +4,7 @@ import { AlertsView } from "./features/alerts/AlertsView";
 import { DashboardView } from "./features/dashboard/DashboardView";
 import { EndpointsView } from "./features/endpoints/EndpointsView";
 import { IncidentsView } from "./features/incidents/IncidentsView";
+import { SloComplianceView } from "./features/slo/SloComplianceView";
 import { LiveStreamView } from "./features/stream/LiveStreamView";
 import { createTelemetryStream, type StreamConnectionStatus } from "./realtime/signalRClient";
 import type {
@@ -11,13 +12,17 @@ import type {
   AlertDispatchLogDto,
   CreateAlertChannelRequest,
   CreateEndpointRequest,
+  CreateMaintenanceWindowRequest,
   IncidentDto,
   LiveProbeEventDto,
+  MaintenanceWindowDto,
   MonitoredEndpointDto,
-  TelemetryOverviewDto
+  SloComplianceStatusDto,
+  TelemetryOverviewDto,
+  UpsertSloPolicyRequest
 } from "./types/telemetry";
 
-type TabKey = "dashboard" | "endpoints" | "stream" | "incidents" | "alerts";
+type TabKey = "dashboard" | "endpoints" | "stream" | "incidents" | "alerts" | "slo";
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
@@ -28,10 +33,15 @@ export function App() {
   const [liveSamples, setLiveSamples] = useState<LiveProbeEventDto[]>([]);
   const [alertChannels, setAlertChannels] = useState<AlertChannelDto[]>([]);
   const [alertDispatches, setAlertDispatches] = useState<AlertDispatchLogDto[]>([]);
+  const [sloStatuses, setSloStatuses] = useState<SloComplianceStatusDto[]>([]);
+  const [maintenanceWindows, setMaintenanceWindows] = useState<MaintenanceWindowDto[]>([]);
   const [streamStatus, setStreamStatus] = useState<StreamConnectionStatus>("connecting");
   const [streamPaused, setStreamPaused] = useState(false);
   const [probingId, setProbingId] = useState<string | null>(null);
   const [testingChannelId, setTestingChannelId] = useState<string | null>(null);
+  const [savingPolicy, setSavingPolicy] = useState(false);
+  const [savingMaintenance, setSavingMaintenance] = useState(false);
+  const [cancellingWindowId, setCancellingWindowId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const pausedRef = useRef(streamPaused);
@@ -46,16 +56,27 @@ export function App() {
     setAlertDispatches(dispatches);
   }, []);
 
+  const loadSloAndMaintenance = useCallback(async () => {
+    const [slos, windows] = await Promise.all([
+      telemetryApi.getSloStatus(),
+      telemetryApi.getMaintenanceWindows(true, true)
+    ]);
+    setSloStatuses(slos);
+    setMaintenanceWindows(windows);
+  }, []);
+
   const loadSnapshot = useCallback(async (winMinutes: number) => {
     try {
       setError(null);
-      const [ov, eps, incs, recent, channels, dispatches] = await Promise.all([
+      const [ov, eps, incs, recent, channels, dispatches, slos, windows] = await Promise.all([
         telemetryApi.getOverview(winMinutes),
         telemetryApi.getEndpoints(),
         telemetryApi.getIncidents(),
         telemetryApi.getRecentSamples(80),
         telemetryApi.getAlertChannels(),
-        telemetryApi.getAlertDispatches(undefined, 80)
+        telemetryApi.getAlertDispatches(undefined, 80),
+        telemetryApi.getSloStatus(),
+        telemetryApi.getMaintenanceWindows(true, true)
       ]);
       setOverview(ov);
       setEndpoints(eps);
@@ -63,6 +84,8 @@ export function App() {
       setLiveSamples(recent);
       setAlertChannels(channels);
       setAlertDispatches(dispatches);
+      setSloStatuses(slos);
+      setMaintenanceWindows(windows);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load telemetry snapshot.");
     }
@@ -245,6 +268,54 @@ export function App() {
     }
   }
 
+  async function handleUpsertSloPolicy(endpointId: string, req: UpsertSloPolicyRequest) {
+    setSavingPolicy(true);
+    setError(null);
+    try {
+      await telemetryApi.upsertSloPolicy(endpointId, req);
+      await loadSloAndMaintenance();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save SLO policy.");
+    } finally {
+      setSavingPolicy(false);
+    }
+  }
+
+  async function handleCreateMaintenanceWindow(req: CreateMaintenanceWindowRequest) {
+    setSavingMaintenance(true);
+    setError(null);
+    try {
+      await telemetryApi.createMaintenanceWindow(req);
+      await loadSloAndMaintenance();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to schedule maintenance window.");
+    } finally {
+      setSavingMaintenance(false);
+    }
+  }
+
+  async function handleCancelMaintenanceWindow(id: string) {
+    setCancellingWindowId(id);
+    setError(null);
+    try {
+      await telemetryApi.cancelMaintenanceWindow(id);
+      await loadSloAndMaintenance();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to cancel maintenance window.");
+    } finally {
+      setCancellingWindowId(null);
+    }
+  }
+
+  async function handleRefreshSlo() {
+    setError(null);
+    try {
+      await loadSloAndMaintenance();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to refresh SLO compliance.");
+    }
+  }
+
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -268,6 +339,9 @@ export function App() {
           </button>
           <button className={`nav-btn ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
             Alerts ({alertChannels.filter((c) => c.isEnabled).length})
+          </button>
+          <button className={`nav-btn ${activeTab === "slo" ? "active" : ""}`} onClick={() => setActiveTab("slo")}>
+            SLO &amp; Maintenance ({sloStatuses.length})
           </button>
         </nav>
 
@@ -332,6 +406,21 @@ export function App() {
             onDeleteChannel={handleDeleteAlertChannel}
             onSendTestAlert={handleSendTestAlert}
             onRefreshDispatches={handleRefreshDispatches}
+          />
+        )}
+
+        {activeTab === "slo" && (
+          <SloComplianceView
+            statuses={sloStatuses}
+            endpoints={endpoints}
+            maintenanceWindows={maintenanceWindows}
+            savingPolicy={savingPolicy}
+            savingMaintenance={savingMaintenance}
+            cancellingWindowId={cancellingWindowId}
+            onUpsertPolicy={handleUpsertSloPolicy}
+            onCreateMaintenance={handleCreateMaintenanceWindow}
+            onCancelMaintenance={handleCancelMaintenanceWindow}
+            onRefresh={handleRefreshSlo}
           />
         )}
       </main>

@@ -2,6 +2,8 @@ export type ProbeProtocol = "Http" | "Https" | "Tcp";
 export type HealthState = "Unknown" | "Healthy" | "Degraded" | "Down";
 export type AlertChannelType = "Slack" | "Discord" | "GenericWebhook";
 export type IncidentSeverity = "Warning" | "Critical";
+export type SloComplianceState = "Compliant" | "Burning" | "Breached";
+export type MaintenanceWindowStatus = "Active" | "Scheduled" | "Completed" | "Cancelled";
 
 export interface MonitoredEndpointDto {
   id: string;
@@ -175,5 +177,68 @@ export interface AlertDispatchLogDto {
   succeeded: boolean;
   durationMs: number;
   dispatchedAtUtc: string;
+}
+
+export interface UpsertSloPolicyRequest {
+  name: string;
+  targetAvailabilityPct: number;
+  targetP95LatencyMs: number;
+  windowDays: number;
+  fastBurnThreshold: number;
+  slowBurnThreshold: number;
+  isEnabled: boolean;
+}
+
+export interface SloComplianceStatusDto {
+  policyId: string;
+  endpointId: string;
+  endpointCode: string;
+  endpointName: string;
+  policyName: string;
+  targetAvailabilityPct: number;
+  targetP95LatencyMs: number;
+  windowDays: number;
+  fastBurnThreshold: number;
+  slowBurnThreshold: number;
+  isEnabled: boolean;
+  totalSamples: number;
+  failedSamples: number;
+  observedAvailabilityPct: number;
+  observedP95LatencyMs: number;
+  errorBudgetMinutes: number;
+  errorBudgetConsumedMinutes: number;
+  errorBudgetRemainingPct: number;
+  burnRate: number;
+  latencySloMet: boolean;
+  availabilitySloMet: boolean;
+  complianceState: SloComplianceState;
+  isInMaintenance: boolean;
+  evaluatedAtUtc: string;
+}
+
+export interface CreateMaintenanceWindowRequest {
+  endpointId: string | null;
+  title: string;
+  reason: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  createdBy: string;
+}
+
+export interface MaintenanceWindowDto {
+  id: string;
+  endpointId: string | null;
+  endpointCode: string | null;
+  endpointName: string | null;
+  isGlobal: boolean;
+  title: string;
+  reason: string;
+  startsAtUtc: string;
+  endsAtUtc: string;
+  createdBy: string;
+  isCancelled: boolean;
+  isCurrentlyActive: boolean;
+  status: MaintenanceWindowStatus;
+  createdAtUtc: string;
 }
 
