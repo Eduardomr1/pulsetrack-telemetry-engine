@@ -35,6 +35,14 @@ export function IncidentsView({ incidents, onAcknowledge, onResolve }: Props) {
             <option value="Acknowledged">Acknowledged</option>
             <option value="Resolved">Resolved</option>
           </select>
+          <a
+            className="btn btn-sm btn-ghost"
+            style={{ textDecoration: "none" }}
+            href={`/api/v1/incidents/export/csv${statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : ""}`}
+            download
+          >
+            Export CSV
+          </a>
         </div>
       </div>
 

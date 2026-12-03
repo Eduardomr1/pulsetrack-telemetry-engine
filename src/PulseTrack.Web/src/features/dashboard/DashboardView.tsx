@@ -40,6 +40,14 @@ export function DashboardView({ overview, windowMinutes, onWindowChange, onProbe
               {w < 60 ? `${w}m` : `${w / 60}h`}
             </button>
           ))}
+          <a
+            className="btn btn-sm btn-ghost"
+            style={{ textDecoration: "none" }}
+            href={`/api/v1/telemetry/export/csv?windowMinutes=${windowMinutes}`}
+            download
+          >
+            Export CSV
+          </a>
         </div>
       </div>
 

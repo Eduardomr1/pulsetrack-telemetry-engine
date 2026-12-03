@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using PulseTrack.Application.Abstractions;
 using PulseTrack.Application.DTOs;
 using PulseTrack.Application.Services;
 
@@ -6,7 +7,9 @@ namespace PulseTrack.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/incidents")]
-public sealed class IncidentsController(IIncidentService incidentService) : ControllerBase
+public sealed class IncidentsController(
+    IIncidentService incidentService,
+    ITelemetryReportExporter reportExporter) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(IReadOnlyList<IncidentDto>), StatusCodes.Status200OK)]
@@ -40,6 +43,20 @@ public sealed class IncidentsController(IIncidentService incidentService) : Cont
     {
         var updated = await incidentService.ResolveAsync(id, request, cancellationToken);
         return Ok(updated);
+    }
+
+    [HttpGet("export/csv")]
+    [Produces("text/csv")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportIncidentsCsv(
+        [FromQuery] string? status = null,
+        [FromQuery] Guid? endpointId = null,
+        [FromQuery] int limit = 200,
+        CancellationToken cancellationToken = default)
+    {
+        var items = await incidentService.GetRecentAsync(status, endpointId, limit, cancellationToken);
+        var bytes = reportExporter.ExportIncidentsCsv(items);
+        return File(bytes, "text/csv; charset=utf-8", $"pulsetrack-incidents-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv");
     }
 }
 

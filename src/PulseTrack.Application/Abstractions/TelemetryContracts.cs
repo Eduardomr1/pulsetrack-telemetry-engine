@@ -58,3 +58,9 @@ public interface ITelemetryAnalyticsService
     Task<IReadOnlyList<TimeSeriesPointDto>> GetLatencyTimeSeriesAsync(Guid? endpointId = null, int windowMinutes = 60, int bucketMinutes = 5, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<LiveProbeEventDto>> GetRecentSamplesAsync(Guid? endpointId = null, int limit = 50, CancellationToken cancellationToken = default);
 }
+
+public interface ITelemetryReportExporter
+{
+    byte[] ExportEndpointMetricsCsv(IEnumerable<EndpointPercentileMetricsDto> metrics);
+    byte[] ExportIncidentsCsv(IEnumerable<IncidentDto> incidents);
+}

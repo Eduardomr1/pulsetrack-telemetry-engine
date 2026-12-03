@@ -9,6 +9,7 @@ using PulseTrack.Infrastructure.Analytics;
 using PulseTrack.Infrastructure.Ingestion;
 using PulseTrack.Infrastructure.Persistence;
 using PulseTrack.Infrastructure.Probing;
+using PulseTrack.Infrastructure.Reporting;
 
 namespace PulseTrack.Infrastructure;
 
@@ -70,6 +71,7 @@ public static class DependencyInjection
         services.AddSingleton<TcpSocketProbeExecutor>();
         services.AddSingleton<HttpEndpointProbeExecutor>();
         services.AddSingleton<IProbeExecutor, CompositeProbeExecutor>();
+        services.AddSingleton<ITelemetryReportExporter, CsvTelemetryReportExporter>();
 
         services.TryAddSingleton<ITelemetryBroadcaster, NoOpTelemetryBroadcaster>();
 

@@ -10,7 +10,8 @@ namespace PulseTrack.Api.Controllers;
 public sealed class TelemetryController(
     ITelemetryAnalyticsService analyticsService,
     ITelemetryOrchestratorService orchestratorService,
-    ITelemetryBroadcaster broadcaster) : ControllerBase
+    ITelemetryBroadcaster broadcaster,
+    ITelemetryReportExporter reportExporter) : ControllerBase
 {
     [HttpGet("overview")]
     [ProducesResponseType(typeof(TelemetryOverviewDto), StatusCodes.Status200OK)]
@@ -31,6 +32,19 @@ public sealed class TelemetryController(
     {
         var metrics = await analyticsService.GetEndpointMetricsAsync(windowMinutes, endpointId, cancellationToken);
         return Ok(metrics);
+    }
+
+    [HttpGet("export/csv")]
+    [Produces("text/csv")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ExportMetricsCsv(
+        [FromQuery] int windowMinutes = 60,
+        [FromQuery] Guid? endpointId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var metrics = await analyticsService.GetEndpointMetricsAsync(windowMinutes, endpointId, cancellationToken);
+        var bytes = reportExporter.ExportEndpointMetricsCsv(metrics);
+        return File(bytes, "text/csv; charset=utf-8", $"pulsetrack-sla-metrics-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv");
     }
 
     [HttpGet("timeseries")]
