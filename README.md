@@ -116,6 +116,8 @@ docker compose up --build
 | --- | --- | --- |
 | `GET` | `/api/v1/telemetry/overview?windowMinutes=60` | Global SLA availability, P50/P95/P99, ingestion channel stats, endpoint matrix & bucketed time-series |
 | `GET` | `/api/v1/telemetry/metrics?windowMinutes=60` | Per-endpoint percentiles, TCP handshake average & Apdex score |
+| `GET` | `/api/v1/telemetry/export/csv?windowMinutes=60` | Export endpoint SLA/percentile/Apdex matrix as RFC 4180 UTF-8 CSV |
+| `GET` | `/api/v1/incidents/export/csv?status=` | Export incident response audit log as UTF-8 CSV |
 | `GET` | `/api/v1/telemetry/timeseries?windowMinutes=60&bucketMinutes=5` | Time-bucketed latency & success-rate series |
 | `GET` | `/api/v1/telemetry/samples/recent?limit=50` | Latest individual DNS/TCP/TTFB probe samples |
 | `POST` | `/api/v1/telemetry/batch` | High-throughput batch ingestion endpoint (`202 Accepted`, up to 5,000 samples/request) |
