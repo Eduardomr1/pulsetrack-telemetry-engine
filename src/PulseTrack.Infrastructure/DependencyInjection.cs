@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<ISloEvaluationService, DapperSloEvaluationService>();
         services.AddScoped<IProbeSampleStore, SqlServerBatchSampleStore>();
         services.AddScoped<ITelemetryAnalyticsService, DapperTelemetryAnalyticsService>();
+        services.AddScoped<ITelemetryAnomalyQueryService, TelemetryAnomalyQueryService>();
         services.AddScoped<DatabaseSeeder>();
 
         services.AddSingleton<ITelemetryIngestionChannel>(_ =>

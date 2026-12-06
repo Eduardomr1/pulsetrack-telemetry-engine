@@ -9,6 +9,7 @@ namespace PulseTrack.Api.Controllers;
 [Route("api/v1/telemetry")]
 public sealed class TelemetryController(
     ITelemetryAnalyticsService analyticsService,
+    ITelemetryAnomalyQueryService anomalyQueryService,
     ITelemetryOrchestratorService orchestratorService,
     ITelemetryBroadcaster broadcaster,
     ITelemetryReportExporter reportExporter) : ControllerBase
@@ -21,6 +22,17 @@ public sealed class TelemetryController(
     {
         var overview = await analyticsService.GetOverviewAsync(windowMinutes, cancellationToken);
         return Ok(overview);
+    }
+
+    [HttpGet("anomalies")]
+    [ProducesResponseType(typeof(AnomalySummaryDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<AnomalySummaryDto>> GetAnomalies(
+        [FromQuery] int windowHours = 24,
+        [FromQuery] double zThreshold = 2.0,
+        CancellationToken cancellationToken = default)
+    {
+        var summary = await anomalyQueryService.GetAnomaliesAsync(windowHours, zThreshold, cancellationToken);
+        return Ok(summary);
     }
 
     [HttpGet("metrics")]
