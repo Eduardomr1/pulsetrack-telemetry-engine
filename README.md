@@ -69,6 +69,7 @@ flowchart LR
 | **SLO Error-Budget & Burn-Rate Engine** | `SloPolicy` & `DapperSloEvaluationService` evaluate rolling 7d/30d availability error budgets, multi-threshold burn rates (`SlowBurnThreshold` / `FastBurnThreshold`), and P95 latency compliance (`Compliant`, `Burning`, `Breached`) persisted in `telemetry.SloPolicies`. |
 | **Maintenance Windows & Alert Silencing** | `MaintenanceWindow` (`telemetry.MaintenanceWindows`) supports global and per-endpoint scheduled silences; `TelemetryOrchestratorService` automatically suppresses incident creation and webhook alert dispatches during active windows while continuing to ingest and stream probe telemetry. |
 | **SRE Percentiles & Apdex** | Dapper analytics & SQL Server `PERCENTILE_CONT` stored procedure (`telemetry.usp_GetEndpointPercentiles`) compute exact `P50`, `P95`, `P99`, SLA Availability %, and Apdex scores. |
+| **Statistical Latency Anomaly Detection** | `LatencyAnomalyDetector` & `TelemetryAnomalyQueryService` compute per-endpoint rolling Z-scores (`Warning` ≥ 2.0σ, `Critical` ≥ 3.0σ) with zero-variance & cold-start guards, surfaced via `/api/v1/telemetry/anomalies` and the React Command Center strip. |
 | **RFC 7807 ProblemDetails** | Centralized `GlobalExceptionHandler` (`IExceptionHandler`) + `FluentValidationActionFilter` emitting `application/problem+json` with `traceId` and `errorCode`. |
 
 ---
@@ -115,6 +116,7 @@ docker compose up --build
 | Method / Event | Route / Hub Event | Description |
 | --- | --- | --- |
 | `GET` | `/api/v1/telemetry/overview?windowMinutes=60` | Global SLA availability, P50/P95/P99, ingestion channel stats, endpoint matrix & bucketed time-series |
+| `GET` | `/api/v1/telemetry/anomalies?windowHours=24&zThreshold=2.0` | Sliding-window Z-score latency anomaly detection summary (`Warning` / `Critical` spikes per endpoint) |
 | `GET` | `/api/v1/telemetry/metrics?windowMinutes=60` | Per-endpoint percentiles, TCP handshake average & Apdex score |
 | `GET` | `/api/v1/telemetry/export/csv?windowMinutes=60` | Export endpoint SLA/percentile/Apdex matrix as RFC 4180 UTF-8 CSV |
 | `GET` | `/api/v1/incidents/export/csv?status=` | Export incident response audit log as UTF-8 CSV |
