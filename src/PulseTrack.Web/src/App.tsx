@@ -10,6 +10,7 @@ import { createTelemetryStream, type StreamConnectionStatus } from "./realtime/s
 import type {
   AlertChannelDto,
   AlertDispatchLogDto,
+  AnomalySummary,
   CreateAlertChannelRequest,
   CreateEndpointRequest,
   CreateMaintenanceWindowRequest,
@@ -28,6 +29,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
   const [windowMinutes, setWindowMinutes] = useState(60);
   const [overview, setOverview] = useState<TelemetryOverviewDto | null>(null);
+  const [anomalySummary, setAnomalySummary] = useState<AnomalySummary | null>(null);
   const [endpoints, setEndpoints] = useState<MonitoredEndpointDto[]>([]);
   const [incidents, setIncidents] = useState<IncidentDto[]>([]);
   const [liveSamples, setLiveSamples] = useState<LiveProbeEventDto[]>([]);
@@ -68,8 +70,10 @@ export function App() {
   const loadSnapshot = useCallback(async (winMinutes: number) => {
     try {
       setError(null);
-      const [ov, eps, incs, recent, channels, dispatches, slos, windows] = await Promise.all([
+      const windowHours = Math.max(1, Math.ceil(winMinutes / 60));
+      const [ov, anomalies, eps, incs, recent, channels, dispatches, slos, windows] = await Promise.all([
         telemetryApi.getOverview(winMinutes),
+        telemetryApi.fetchLatencyAnomalies(windowHours, 2.0),
         telemetryApi.getEndpoints(),
         telemetryApi.getIncidents(),
         telemetryApi.getRecentSamples(80),
@@ -79,6 +83,7 @@ export function App() {
         telemetryApi.getMaintenanceWindows(true, true)
       ]);
       setOverview(ov);
+      setAnomalySummary(anomalies);
       setEndpoints(eps);
       setIncidents(incs);
       setLiveSamples(recent);
@@ -362,6 +367,7 @@ export function App() {
         {activeTab === "dashboard" && (
           <DashboardView
             overview={overview}
+            anomalySummary={anomalySummary}
             windowMinutes={windowMinutes}
             onWindowChange={setWindowMinutes}
             onProbeNow={handleProbeNow}

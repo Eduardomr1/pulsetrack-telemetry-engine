@@ -4,6 +4,7 @@ export type AlertChannelType = "Slack" | "Discord" | "GenericWebhook";
 export type IncidentSeverity = "Warning" | "Critical";
 export type SloComplianceState = "Compliant" | "Burning" | "Breached";
 export type MaintenanceWindowStatus = "Active" | "Scheduled" | "Completed" | "Cancelled";
+export type AnomalySeverity = "Normal" | "Warning" | "Critical";
 
 export interface MonitoredEndpointDto {
   id: string;
@@ -240,5 +241,24 @@ export interface MaintenanceWindowDto {
   isCurrentlyActive: boolean;
   status: MaintenanceWindowStatus;
   createdAtUtc: string;
+}
+
+export interface LatencyAnomaly {
+  endpointId: string;
+  endpointName: string;
+  latestLatencyMs: number;
+  baselineMeanMs: number;
+  baselineStdDevMs: number;
+  zScore: number;
+  severity: AnomalySeverity;
+  sampleCount: number;
+  detectedAtUtc: string;
+}
+
+export interface AnomalySummary {
+  evaluatedEndpoints: number;
+  warningCount: number;
+  criticalCount: number;
+  anomalies: LatencyAnomaly[];
 }
 

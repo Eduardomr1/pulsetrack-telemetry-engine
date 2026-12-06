@@ -1,18 +1,39 @@
-import type { TelemetryOverviewDto } from "../../types/telemetry";
+import type { AnomalySummary, TelemetryOverviewDto } from "../../types/telemetry";
+import {
+  filterActiveAnomalies,
+  formatZScoreBadge,
+  getAnomalySeverityMeta
+} from "../../utils/anomalyHelpers";
 import { buildPolylinePoints, classifyApdex, formatLatency } from "../../utils/telemetryFormatters";
 
 interface Props {
   overview: TelemetryOverviewDto | null;
+  anomalySummary: AnomalySummary | null;
   windowMinutes: number;
   onWindowChange: (minutes: number) => void;
   onProbeNow: (endpointId: string) => void;
   probingId: string | null;
 }
 
-export function DashboardView({ overview, windowMinutes, onWindowChange, onProbeNow, probingId }: Props) {
+export function DashboardView({
+  overview,
+  anomalySummary,
+  windowMinutes,
+  onWindowChange,
+  onProbeNow,
+  probingId
+}: Props) {
   if (!overview) {
     return <div className="panel">Loading real-time telemetry aggregates...</div>;
   }
+
+  const activeAnomalies = anomalySummary ? filterActiveAnomalies(anomalySummary.anomalies) : [];
+  const anomalyToneClass =
+    (anomalySummary?.criticalCount ?? 0) > 0
+      ? "anomaly-strip-crit"
+      : (anomalySummary?.warningCount ?? 0) > 0
+        ? "anomaly-strip-warn"
+        : "anomaly-strip-ok";
 
   const maxSeriesMs = Math.max(
     10,
@@ -84,6 +105,58 @@ export function DashboardView({ overview, windowMinutes, onWindowChange, onProbe
             {overview.ingestionStats.lastBatchDurationMs.toFixed(1)} ms)
           </div>
         </div>
+      </section>
+
+      <section className={`panel anomaly-strip ${anomalyToneClass}`} aria-label="Latency Anomalies">
+        <div className="anomaly-header">
+          <div>
+            <div className="kpi-label" style={{ marginBottom: 2 }}>Statistical Latency Anomalies (Z-Score)</div>
+            {activeAnomalies.length === 0 ? (
+              <div className="anomaly-headline text-emerald">
+                All endpoints within baseline
+                <span className="muted small" style={{ marginLeft: 8, fontWeight: 400 }}>
+                  ({anomalySummary?.evaluatedEndpoints ?? 0} evaluated)
+                </span>
+              </div>
+            ) : (
+              <div className="anomaly-headline">
+                {anomalySummary?.criticalCount ? (
+                  <span className="pill pill-critical" style={{ marginRight: 6 }}>
+                    {anomalySummary.criticalCount} Critical
+                  </span>
+                ) : null}
+                {anomalySummary?.warningCount ? (
+                  <span className="pill pill-warning" style={{ marginRight: 6 }}>
+                    {anomalySummary.warningCount} Warning
+                  </span>
+                ) : null}
+                <span className="muted small" style={{ fontWeight: 400 }}>
+                  out of {anomalySummary?.evaluatedEndpoints ?? 0} evaluated endpoints
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {activeAnomalies.length > 0 && (
+          <div className="anomaly-items">
+            {activeAnomalies.map((item) => {
+              const meta = getAnomalySeverityMeta(item.severity);
+              return (
+                <div key={item.endpointId} className="anomaly-chip">
+                  <span className={`pill ${meta.pillClass}`}>{meta.label}</span>
+                  <strong>{item.endpointName}</strong>
+                  <span className={`anomaly-zscore ${meta.colorClass}`}>
+                    {formatZScoreBadge(item.zScore)}
+                  </span>
+                  <span className="muted small">
+                    {formatLatency(item.latestLatencyMs)} vs {formatLatency(item.baselineMeanMs)} ± {formatLatency(item.baselineStdDevMs)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="panel">

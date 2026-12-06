@@ -194,6 +194,31 @@ table.data-table td { padding: 10px; border-bottom: 1px solid #1e293b; }
   flex-wrap: wrap;
 }
 
+.anomaly-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+}
+.anomaly-strip-ok { border-left: 3px solid var(--emerald); }
+.anomaly-strip-warn { border-left: 3px solid var(--amber); background: rgba(245, 158, 11, 0.06); }
+.anomaly-strip-crit { border-left: 3px solid var(--rose); background: rgba(244, 63, 94, 0.08); }
+.anomaly-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.anomaly-headline { font-size: 14px; font-weight: 700; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.anomaly-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.anomaly-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.anomaly-zscore { font-weight: 800; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
 .signature-box {
   display: block;
   padding: 8px 10px;

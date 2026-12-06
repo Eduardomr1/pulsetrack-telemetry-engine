@@ -1,6 +1,7 @@
 import type {
   AlertChannelDto,
   AlertDispatchLogDto,
+  AnomalySummary,
   CreateAlertChannelRequest,
   CreateEndpointRequest,
   CreateMaintenanceWindowRequest,
@@ -47,9 +48,19 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export function fetchLatencyAnomalies(windowHours = 24, zThreshold = 2.0): Promise<AnomalySummary> {
+  const params = new URLSearchParams({
+    windowHours: String(windowHours),
+    zThreshold: String(zThreshold)
+  });
+  return requestJson<AnomalySummary>(`/api/v1/telemetry/anomalies?${params.toString()}`);
+}
+
 export const telemetryApi = {
   getOverview: (windowMinutes: number) =>
     requestJson<TelemetryOverviewDto>(`/api/v1/telemetry/overview?windowMinutes=${windowMinutes}`),
+
+  fetchLatencyAnomalies,
 
   getRecentSamples: (limit = 60) =>
     requestJson<LiveProbeEventDto[]>(`/api/v1/telemetry/samples/recent?limit=${limit}`),
