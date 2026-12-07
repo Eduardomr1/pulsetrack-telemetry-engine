@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using PulseTrack.Api.Observability;
 using PulseTrack.Application.Abstractions;
 using PulseTrack.Application.DTOs;
 using PulseTrack.Application.Services;
@@ -12,7 +13,8 @@ public sealed class TelemetryController(
     ITelemetryAnomalyQueryService anomalyQueryService,
     ITelemetryOrchestratorService orchestratorService,
     ITelemetryBroadcaster broadcaster,
-    ITelemetryReportExporter reportExporter) : ControllerBase
+    ITelemetryReportExporter reportExporter,
+    PulseTrackMetrics metrics) : ControllerBase
 {
     [HttpGet("overview")]
     [ProducesResponseType(typeof(TelemetryOverviewDto), StatusCodes.Status200OK)]
@@ -32,6 +34,7 @@ public sealed class TelemetryController(
         CancellationToken cancellationToken = default)
     {
         var summary = await anomalyQueryService.GetAnomaliesAsync(windowHours, zThreshold, cancellationToken);
+        metrics.RecordAnomaliesEvaluated(summary.EvaluatedEndpoints, summary.CriticalCount, summary.WarningCount);
         return Ok(summary);
     }
 
@@ -54,8 +57,9 @@ public sealed class TelemetryController(
         [FromQuery] Guid? endpointId = null,
         CancellationToken cancellationToken = default)
     {
-        var metrics = await analyticsService.GetEndpointMetricsAsync(windowMinutes, endpointId, cancellationToken);
-        var bytes = reportExporter.ExportEndpointMetricsCsv(metrics);
+        var endpointMetrics = await analyticsService.GetEndpointMetricsAsync(windowMinutes, endpointId, cancellationToken);
+        var bytes = reportExporter.ExportEndpointMetricsCsv(endpointMetrics);
+        metrics.RecordCsvExport("telemetry");
         return File(bytes, "text/csv; charset=utf-8", $"pulsetrack-sla-metrics-{DateTime.UtcNow:yyyyMMdd-HHmm}.csv");
     }
 

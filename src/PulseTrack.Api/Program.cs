@@ -1,7 +1,10 @@
 using System.Text.Json.Serialization;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using PulseTrack.Api.BackgroundServices;
 using PulseTrack.Api.Hubs;
 using PulseTrack.Api.Middleware;
+using PulseTrack.Api.Observability;
 using PulseTrack.Application;
 using PulseTrack.Application.Abstractions;
 using PulseTrack.Infrastructure;
@@ -19,6 +22,17 @@ builder.Services.AddSignalR()
     });
 
 builder.Services.AddSingleton<ITelemetryBroadcaster, SignalRTelemetryBroadcaster>();
+builder.Services.AddSingleton<PulseTrackMetrics>();
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService(
+        serviceName: "pulsetrack-api",
+        serviceVersion: "2.0.0"))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddMeter(PulseTrackMetrics.MeterName)
+        .AddPrometheusExporter());
 
 builder.Services.AddHostedService<BatchFlushBackgroundService>();
 builder.Services.AddHostedService<ProbeSchedulerBackgroundService>();
@@ -78,16 +92,30 @@ if (app.Environment.IsDevelopment() || app.Configuration.GetValue("Swagger:Enabl
 }
 
 app.UseCors("TelemetrySpaCors");
+app.Use(async (context, next) =>
+{
+    await next();
+
+    if (context.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+    {
+        var metrics = context.RequestServices.GetRequiredService<PulseTrackMetrics>();
+        var segments = context.Request.Path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var routeGroup = segments is { Length: >= 3 } ? segments[2] : "api";
+        metrics.RecordApiRequest(context.Request.Method, routeGroup, context.Response.StatusCode);
+    }
+});
 app.MapControllers();
 app.MapHub<TelemetryHub>("/hubs/telemetry");
 app.MapHealthChecks("/health");
+app.MapPrometheusScrapingEndpoint("/metrics");
 app.MapGet("/", () => Results.Ok(new
 {
     service = "PulseTrack Telemetry Engine API",
     version = "2.0.0",
     signalRHub = "/hubs/telemetry",
     swagger = "/swagger",
-    health = "/health"
+    health = "/health",
+    metrics = "/metrics"
 }));
 
 if (app.Configuration.GetValue("Database:SeedOnStartup", true))
