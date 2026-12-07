@@ -4,9 +4,12 @@
 [![SignalR WebSockets](https://img.shields.io/badge/ASP.NET%20Core-SignalR-512BD4?logo=dotnet&logoColor=white)](https://learn.microsoft.com/aspnet/core/signalr/introduction)
 [![React 19 + TypeScript](https://img.shields.io/badge/React%2019-TypeScript%20%2B%20Vite-38bdf8?logo=react&logoColor=white)](https://react.dev/)
 [![SQL Server 2022 Time-Series](https://img.shields.io/badge/SQL%20Server-Time--Series%20%2B%20TVP-CC2927?logo=microsoftsqlserver&logoColor=white)](https://www.microsoft.com/sql-server)
+[![OpenTelemetry + Prometheus](https://img.shields.io/badge/OpenTelemetry-Prometheus%20%2B%20Grafana-E6522C?logo=prometheus&logoColor=white)](https://opentelemetry.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](#license)
 
-**PulseTrack Telemetry Engine** (`pulsetrack-telemetry-engine`) is a high-throughput distributed observability platform built with **.NET 9 Worker Services**, **ASP.NET Core Web API + SignalR**, **Microsoft SQL Server 2022 Time-Series TVP Batch Ingestion**, and a reactive **React 19 + TypeScript SPA**.
+**PulseTrack Telemetry Engine** (`pulsetrack-telemetry-engine`) is a high-throughput distributed observability platform built with **.NET 9 Worker Services**, **ASP.NET Core Web API + SignalR**, **OpenTelemetry Prometheus + Grafana**, **Microsoft SQL Server 2022 Time-Series TVP Batch Ingestion**, and a reactive **React 19 + TypeScript SPA**.
+
+![PulseTrack Dashboard Preview](docs/dashboard-preview.svg)
 
 It monitors both **HTTP/HTTPS APIs** (measuring exact DNS lookup, TCP 3-way handshake, TTFB, total latency, and status validation via custom `SocketsHttpHandler.ConnectCallback`) and **raw TCP sockets** (`TcpClient`) concurrently, detects SLA breaches and outages automatically, persists telemetry in atomic SQL Server batches, and streams live probe frames to connected browsers over **SignalR WebSockets**.
 
@@ -70,13 +73,14 @@ flowchart LR
 | **Maintenance Windows & Alert Silencing** | `MaintenanceWindow` (`telemetry.MaintenanceWindows`) supports global and per-endpoint scheduled silences; `TelemetryOrchestratorService` automatically suppresses incident creation and webhook alert dispatches during active windows while continuing to ingest and stream probe telemetry. |
 | **SRE Percentiles & Apdex** | Dapper analytics & SQL Server `PERCENTILE_CONT` stored procedure (`telemetry.usp_GetEndpointPercentiles`) compute exact `P50`, `P95`, `P99`, SLA Availability %, and Apdex scores. |
 | **Statistical Latency Anomaly Detection** | `LatencyAnomalyDetector` & `TelemetryAnomalyQueryService` compute per-endpoint rolling Z-scores (`Warning` ≥ 2.0σ, `Critical` ≥ 3.0σ) with zero-variance & cold-start guards, surfaced via `/api/v1/telemetry/anomalies` and the React Command Center strip. |
+| **OpenTelemetry, Prometheus & Grafana** | `PulseTrackMetrics` (`System.Diagnostics.Metrics.Meter("PulseTrack.Telemetry")`) exports `pulsetrack_api_requests_total`, `pulsetrack_anomalies_evaluated_total`, and `pulsetrack_csv_exports_total` alongside ASP.NET Core & HTTP metrics on `/metrics`, scraped by Prometheus and visualized in a provisioned Grafana dashboard. |
 | **RFC 7807 ProblemDetails** | Centralized `GlobalExceptionHandler` (`IExceptionHandler`) + `FluentValidationActionFilter` emitting `application/problem+json` with `traceId` and `errorCode`. |
 
 ---
 
 ## Quick Start
 
-### Option A — Full Docker Compose Stack (SQL Server + Worker + API + React SPA)
+### Option A — Full Docker Compose Stack (SQL Server + Worker + API + React SPA + Prometheus + Grafana)
 
 ```bash
 cp .env.example .env
@@ -85,6 +89,9 @@ docker compose up --build
 
 - **React Telemetry Console:** `http://localhost:5250`
 - **ASP.NET Core API & Swagger UI:** `http://localhost:5150/swagger`
+- **Prometheus Metrics Exporter:** `http://localhost:5150/metrics`
+- **Prometheus UI:** `http://localhost:9090`
+- **Grafana Provisioned Dashboard:** `http://localhost:3000` *(default login: `admin` / `pulsetrack`)*
 - **SignalR WebSocket Hub:** `ws://localhost:5150/hubs/telemetry`
 - **Health Check:** `http://localhost:5150/health`
 
@@ -136,6 +143,7 @@ docker compose up --build
 | `PUT` | `/api/v1/slo/policies/{endpointId}` | Create or update an endpoint's rolling SLO policy (availability target, P95 latency target, window days, slow/fast burn thresholds) |
 | `GET/POST` | `/api/v1/maintenance` | List or schedule global/per-endpoint maintenance windows (`?includePast=&includeCancelled=&endpointId=`) |
 | `POST` | `/api/v1/maintenance/{id}/cancel` | Cancel an active or scheduled maintenance window to immediately resume incident alerting |
+| `GET` | `/metrics` | OpenTelemetry Prometheus exposition endpoint (`pulsetrack_api_requests_total`, `pulsetrack_anomalies_evaluated_total`, `pulsetrack_csv_exports_total`, HTTP server histograms) |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveProbeSample` | Live probe telemetry packet stream |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveIncidentUpdate` | Live incident creation/ack/auto-resolution notifications |
 | `SignalR` | `/hubs/telemetry` -> `ReceiveBatchFlushStats` | Live SQL batch flush throughput metrics |
@@ -150,6 +158,9 @@ dotnet test PulseTrack.sln --configuration Release --verbosity normal
 
 # Frontend Vitest Unit Tests & Production TypeScript Build
 cd src/PulseTrack.Web && npm test && npm run build
+
+# Frontend Playwright E2E Suite (deterministic route-mocked browser verification)
+cd src/PulseTrack.Web && npx playwright install chromium && npm run test:e2e
 ```
 
 ---
