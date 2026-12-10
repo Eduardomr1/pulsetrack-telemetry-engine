@@ -39,6 +39,17 @@ export function buildPolylinePoints(
     .join(" ");
 }
 
+export function buildAreaPolygonPoints(polylinePoints: string, height: number): string {
+  const trimmed = polylinePoints.trim();
+  if (!trimmed) return "";
+  const coords = trimmed.split(/\s+/);
+  if (coords.length < 2) return "";
+  const firstX = coords[0].split(",")[0];
+  const lastX = coords[coords.length - 1].split(",")[0];
+  const baselineY = (height - 14).toFixed(1);
+  return `${firstX},${baselineY} ${trimmed} ${lastX},${baselineY}`;
+}
+
 export function filterLiveSamples(
   samples: LiveProbeEventDto[],
   protocolFilter: string,

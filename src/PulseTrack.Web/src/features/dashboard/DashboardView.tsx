@@ -1,14 +1,16 @@
-import type { AnomalySummary, TelemetryOverviewDto } from "../../types/telemetry";
+import type { AnomalySummary, SloComplianceStatusDto, TelemetryOverviewDto } from "../../types/telemetry";
 import {
   filterActiveAnomalies,
   formatZScoreBadge,
   getAnomalySeverityMeta
 } from "../../utils/anomalyHelpers";
-import { buildPolylinePoints, classifyApdex, formatLatency } from "../../utils/telemetryFormatters";
+import { computeBudgetBarTone, formatBurnRate } from "../../utils/sloHelpers";
+import { buildAreaPolygonPoints, buildPolylinePoints, classifyApdex, formatLatency } from "../../utils/telemetryFormatters";
 
 interface Props {
   overview: TelemetryOverviewDto | null;
   anomalySummary: AnomalySummary | null;
+  sloStatuses?: SloComplianceStatusDto[];
   windowMinutes: number;
   onWindowChange: (minutes: number) => void;
   onProbeNow: (endpointId: string) => void;
@@ -18,6 +20,7 @@ interface Props {
 export function DashboardView({
   overview,
   anomalySummary,
+  sloStatuses = [],
   windowMinutes,
   onWindowChange,
   onProbeNow,
@@ -43,6 +46,10 @@ export function DashboardView({
   const p95Polyline = buildPolylinePoints(overview.latencySeries, (p) => p.p95LatencyMs, 640, 200, maxSeriesMs);
   const avgPolyline = buildPolylinePoints(overview.latencySeries, (p) => p.avgLatencyMs, 640, 200, maxSeriesMs);
   const tcpPolyline = buildPolylinePoints(overview.latencySeries, (p) => p.avgTcpConnectMs, 640, 200, maxSeriesMs);
+  const p95Area = buildAreaPolygonPoints(p95Polyline, 200);
+  const avgArea = buildAreaPolygonPoints(avgPolyline, 200);
+  const tcpArea = buildAreaPolygonPoints(tcpPolyline, 200);
+  const topSlos = sloStatuses.slice(0, 3);
 
   return (
     <div className="stack">
@@ -52,15 +59,17 @@ export function DashboardView({
           <p className="muted">Live TCP handshake &amp; HTTP latency observability with SQL Server time-series batch ingestion.</p>
         </div>
         <div className="btn-group">
-          {[15, 60, 360, 1440].map((w) => (
-            <button
-              key={w}
-              className={`btn btn-sm ${windowMinutes === w ? "btn-primary" : "btn-ghost"}`}
-              onClick={() => onWindowChange(w)}
-            >
-              {w < 60 ? `${w}m` : `${w / 60}h`}
-            </button>
-          ))}
+          <div className="segmented" role="group" aria-label="Time window">
+            {[15, 60, 360, 1440].map((w) => (
+              <button
+                key={w}
+                className={`segmented-btn ${windowMinutes === w ? "active" : ""}`}
+                onClick={() => onWindowChange(w)}
+              >
+                {w < 60 ? `${w}m` : `${w / 60}h`}
+              </button>
+            ))}
+          </div>
           <a
             className="btn btn-sm btn-ghost"
             style={{ textDecoration: "none" }}
@@ -73,7 +82,8 @@ export function DashboardView({
       </div>
 
       <section className="kpi-grid">
-        <div className="panel">
+        <div className="panel kpi-card">
+          <div className="kpi-accent kpi-accent-emerald" />
           <div className="kpi-label">Global SLA Availability</div>
           <div className="kpi-value text-emerald">{overview.globalAvailabilityPct.toFixed(2)}%</div>
           <div className="kpi-sub">
@@ -81,7 +91,8 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="panel">
+        <div className="panel kpi-card">
+          <div className="kpi-accent kpi-accent-cyan" />
           <div className="kpi-label">Latency Percentiles (P50 / P95 / P99)</div>
           <div className="kpi-value">{formatLatency(overview.globalP95LatencyMs)}</div>
           <div className="kpi-sub">
@@ -89,7 +100,8 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="panel">
+        <div className="panel kpi-card">
+          <div className="kpi-accent kpi-accent-amber" />
           <div className="kpi-label">Active Incidents</div>
           <div className={`kpi-value ${overview.activeIncidentsCount > 0 ? "text-rose" : "text-emerald"}`}>
             {overview.activeIncidentsCount}
@@ -97,7 +109,8 @@ export function DashboardView({
           <div className="kpi-sub">Auto-opened on threshold breaches &amp; auto-resolved on recovery</div>
         </div>
 
-        <div className="panel">
+        <div className="panel kpi-card">
+          <div className="kpi-accent kpi-accent-indigo" />
           <div className="kpi-label">SQL Batch Pipeline</div>
           <div className="kpi-value">{overview.samplesInWindow.toLocaleString()}</div>
           <div className="kpi-sub">
@@ -159,36 +172,89 @@ export function DashboardView({
         )}
       </section>
 
-      <section className="panel">
-        <div className="section-header" style={{ marginBottom: 10 }}>
-          <h2 className="panel-title">Latency Time-Series (P95 vs. Avg vs. TCP Handshake)</h2>
-          <div className="legend">
-            <span><i className="dot dot-amber" />P95 Latency</span>
-            <span><i className="dot dot-cyan" />Avg Total</span>
-            <span><i className="dot dot-emerald" />Avg TCP Connect</span>
-          </div>
-        </div>
-
-        {overview.latencySeries.length === 0 ? (
-          <div className="muted">Waiting for probe buckets in selected window...</div>
-        ) : (
-          <>
-            <svg viewBox="0 0 640 200" className="chart-svg" role="img" aria-label="Latency time series chart">
-              <line x1="16" y1="186" x2="624" y2="186" stroke="#1e293b" strokeWidth="1" />
-              <line x1="16" y1="100" x2="624" y2="100" stroke="#1e293b" strokeDasharray="4 4" strokeWidth="1" />
-              <line x1="16" y1="14" x2="624" y2="14" stroke="#1e293b" strokeDasharray="4 4" strokeWidth="1" />
-              <polyline fill="none" stroke="#f59e0b" strokeWidth="2.4" points={p95Polyline} />
-              <polyline fill="none" stroke="#38bdf8" strokeWidth="2.4" points={avgPolyline} />
-              <polyline fill="none" stroke="#10b981" strokeWidth="2" points={tcpPolyline} />
-            </svg>
-            <div className="chart-axis">
-              <span>{overview.latencySeries[0]?.label} UTC</span>
-              <span>Peak Scale: {formatLatency(maxSeriesMs)}</span>
-              <span>{overview.latencySeries[overview.latencySeries.length - 1]?.label} UTC</span>
+      <div className="dashboard-split">
+        <section className="panel">
+          <div className="section-header" style={{ marginBottom: 10 }}>
+            <h2 className="panel-title">Latency Time-Series (P95 vs. Avg vs. TCP Handshake)</h2>
+            <div className="legend">
+              <span><i className="dot dot-amber" />P95 Latency</span>
+              <span><i className="dot dot-cyan" />Avg Total</span>
+              <span><i className="dot dot-emerald" />Avg TCP Connect</span>
             </div>
-          </>
-        )}
-      </section>
+          </div>
+
+          {overview.latencySeries.length === 0 ? (
+            <div className="muted">Waiting for probe buckets in selected window...</div>
+          ) : (
+            <div className="chart-frame">
+              <svg viewBox="0 0 640 200" className="chart-svg" role="img" aria-label="Latency time series chart">
+                <defs>
+                  <linearGradient id="grad-p95" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.24" />
+                    <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
+                  </linearGradient>
+                  <linearGradient id="grad-avg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.0" />
+                  </linearGradient>
+                  <linearGradient id="grad-tcp" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#10b981" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <line x1="16" y1="186" x2="624" y2="186" stroke="#1e293b" strokeWidth="1" />
+                <line x1="16" y1="100" x2="624" y2="100" stroke="#1e293b" strokeDasharray="4 4" strokeWidth="1" />
+                <line x1="16" y1="14" x2="624" y2="14" stroke="#1e293b" strokeDasharray="4 4" strokeWidth="1" />
+                {p95Area && <polygon fill="url(#grad-p95)" points={p95Area} />}
+                {avgArea && <polygon fill="url(#grad-avg)" points={avgArea} />}
+                {tcpArea && <polygon fill="url(#grad-tcp)" points={tcpArea} />}
+                <polyline fill="none" stroke="#f59e0b" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={p95Polyline} />
+                <polyline fill="none" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" points={avgPolyline} />
+                <polyline fill="none" stroke="#10b981" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" points={tcpPolyline} />
+              </svg>
+              <div className="chart-axis">
+                <span>{overview.latencySeries[0]?.label} UTC</span>
+                <span>Peak Scale: {formatLatency(maxSeriesMs)}</span>
+                <span>{overview.latencySeries[overview.latencySeries.length - 1]?.label} UTC</span>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="panel" aria-label="SLO Error Budget & Burn Rate">
+          <h2 className="panel-title">SLO Error Budget &amp; Burn Rate (30d)</h2>
+          {topSlos.length === 0 ? (
+            <div className="muted small">No SLO policies evaluated in this window.</div>
+          ) : (
+            <div className="slo-mini-list">
+              {topSlos.map((slo) => {
+                const tone = computeBudgetBarTone(slo.errorBudgetRemainingPct, slo.complianceState);
+                const clampedPct = Math.max(0, Math.min(100, slo.errorBudgetRemainingPct));
+                return (
+                  <div key={slo.endpointId} className="slo-mini-card">
+                    <div className="slo-mini-top">
+                      <div className="slo-mini-title">
+                        <code>{slo.endpointCode}</code>
+                        <span className={`pill pill-${slo.complianceState.toLowerCase()}`}>
+                          {slo.complianceState}
+                        </span>
+                      </div>
+                      <span className="slo-mini-burn">{formatBurnRate(slo.burnRate)} burn</span>
+                    </div>
+                    <div className="muted small">
+                      Target {slo.targetAvailabilityPct.toFixed(2)}% &bull; Observed {slo.observedAvailabilityPct.toFixed(2)}% &bull;{" "}
+                      {slo.errorBudgetRemainingPct.toFixed(1)}% left
+                    </div>
+                    <div className="budget-bar-track">
+                      <div className={`budget-bar-fill budget-${tone}`} style={{ width: `${clampedPct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
 
       <section className="panel">
         <h2 className="panel-title">Endpoint SLA, Percentiles &amp; Apdex Matrix</h2>
