@@ -325,34 +325,69 @@ export function App() {
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-title">PULSETRACK v2</div>
-          <div className="brand-sub">API &amp; Socket Telemetry Engine</div>
+          <div className="brand-mark">PT</div>
+          <div>
+            <div className="brand-title">PULSETRACK</div>
+            <div className="brand-sub">TELEMETRY ENGINE v2</div>
+          </div>
         </div>
 
         <nav className="nav">
           <button className={`nav-btn ${activeTab === "dashboard" ? "active" : ""}`} onClick={() => setActiveTab("dashboard")}>
-            Command Center
+            <span className="nav-btn-left">
+              <span className="nav-indicator" />
+              <span>Command Center</span>
+            </span>
           </button>
           <button className={`nav-btn ${activeTab === "endpoints" ? "active" : ""}`} onClick={() => setActiveTab("endpoints")}>
-            Endpoints ({endpoints.length})
+            <span className="nav-btn-left">
+              <span className="nav-indicator" />
+              <span>Endpoints</span>
+            </span>
+            <span className="nav-badge">{endpoints.length}</span>
           </button>
           <button className={`nav-btn ${activeTab === "stream" ? "active" : ""}`} onClick={() => setActiveTab("stream")}>
-            Live Firehose ({liveSamples.length})
+            <span className="nav-btn-left">
+              <span className="nav-indicator" />
+              <span>Live Firehose</span>
+            </span>
+            <span className={`nav-badge ${streamStatus === "connected" ? "nav-badge-live" : ""}`}>
+              {streamStatus === "connected" ? "LIVE" : liveSamples.length}
+            </span>
           </button>
           <button className={`nav-btn ${activeTab === "incidents" ? "active" : ""}`} onClick={() => setActiveTab("incidents")}>
-            Incidents ({incidents.filter((i) => i.status !== "Resolved").length})
+            <span className="nav-btn-left">
+              <span className="nav-indicator" />
+              <span>Incidents</span>
+            </span>
+            <span className={`nav-badge ${incidents.filter((i) => i.status !== "Resolved").length > 0 ? "nav-badge-warn" : ""}`}>
+              {incidents.filter((i) => i.status !== "Resolved").length}
+            </span>
           </button>
           <button className={`nav-btn ${activeTab === "alerts" ? "active" : ""}`} onClick={() => setActiveTab("alerts")}>
-            Alerts ({alertChannels.filter((c) => c.isEnabled).length})
+            <span className="nav-btn-left">
+              <span className="nav-indicator" />
+              <span>Alerts</span>
+            </span>
+            <span className="nav-badge">{alertChannels.filter((c) => c.isEnabled).length}</span>
           </button>
           <button className={`nav-btn ${activeTab === "slo" ? "active" : ""}`} onClick={() => setActiveTab("slo")}>
-            SLO &amp; Maintenance ({sloStatuses.length})
+            <span className="nav-btn-left">
+              <span className="nav-indicator" />
+              <span>SLO &amp; Maintenance</span>
+            </span>
+            <span className="nav-badge">{sloStatuses.length}</span>
           </button>
         </nav>
 
-        <div className="sidebar-status">
-          <span className={`signal-dot signal-${streamStatus}`} />
-          <span>SignalR: {streamStatus}</span>
+        <div className="sidebar-status-card">
+          <div className="sidebar-status">
+            <span className={`signal-dot signal-${streamStatus}`} />
+            <span>SignalR: {streamStatus}</span>
+          </div>
+          <div className="sidebar-status-meta">
+            {endpoints.length} targets · {liveSamples.length} buffered
+          </div>
         </div>
       </aside>
 
@@ -368,6 +403,7 @@ export function App() {
           <DashboardView
             overview={overview}
             anomalySummary={anomalySummary}
+            sloStatuses={sloStatuses}
             windowMinutes={windowMinutes}
             onWindowChange={setWindowMinutes}
             onProbeNow={handleProbeNow}
