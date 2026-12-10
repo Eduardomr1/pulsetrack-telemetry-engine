@@ -9,7 +9,7 @@
 
 **PulseTrack Telemetry Engine** (`pulsetrack-telemetry-engine`) is a high-throughput distributed observability platform built with **.NET 9 Worker Services**, **ASP.NET Core Web API + SignalR**, **OpenTelemetry Prometheus + Grafana**, **Microsoft SQL Server 2022 Time-Series TVP Batch Ingestion**, and a reactive **React 19 + TypeScript SPA**.
 
-![PulseTrack Dashboard Preview](docs/dashboard-preview.svg)
+![PulseTrack Dashboard Preview](docs/dashboard-preview.png)
 
 It monitors both **HTTP/HTTPS APIs** (measuring exact DNS lookup, TCP 3-way handshake, TTFB, total latency, and status validation via custom `SocketsHttpHandler.ConnectCallback`) and **raw TCP sockets** (`TcpClient`) concurrently, detects SLA breaches and outages automatically, persists telemetry in atomic SQL Server batches, and streams live probe frames to connected browsers over **SignalR WebSockets**.
 
