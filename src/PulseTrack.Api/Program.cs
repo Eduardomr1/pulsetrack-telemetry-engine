@@ -32,7 +32,11 @@ builder.Services.AddOpenTelemetry()
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
         .AddMeter(PulseTrackMetrics.MeterName)
-        .AddPrometheusExporter());
+        .AddPrometheusExporter(options =>
+        {
+            options.ScrapeResponseCacheDurationMilliseconds =
+                builder.Configuration.GetValue("Observability:MetricsScrapeCacheMs", 300);
+        }));
 
 builder.Services.AddHostedService<BatchFlushBackgroundService>();
 builder.Services.AddHostedService<ProbeSchedulerBackgroundService>();

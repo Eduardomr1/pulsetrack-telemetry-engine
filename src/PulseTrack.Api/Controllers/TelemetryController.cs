@@ -94,6 +94,7 @@ public sealed class TelemetryController(
         CancellationToken cancellationToken)
     {
         var result = await orchestratorService.IngestExternalBatchAsync(request, cancellationToken);
+        metrics.RecordBatchFlush(result.PersistedCount, result.DurationMs, succeeded: true);
         return Accepted(result);
     }
 

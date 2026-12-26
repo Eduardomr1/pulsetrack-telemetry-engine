@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using PulseTrack.Api.Observability;
 using PulseTrack.Application.Abstractions;
 using PulseTrack.Application.DTOs;
 using PulseTrack.Application.Services;
@@ -9,6 +10,7 @@ public sealed class BatchFlushBackgroundService(
     IServiceScopeFactory scopeFactory,
     ITelemetryIngestionChannel channel,
     ITelemetryBroadcaster broadcaster,
+    PulseTrackMetrics metrics,
     IConfiguration configuration,
     ILogger<BatchFlushBackgroundService> logger) : BackgroundService
 {
@@ -28,6 +30,7 @@ public sealed class BatchFlushBackgroundService(
                 sw.Stop();
 
                 channel.RecordBatchFlushed(persisted, sw.Elapsed.TotalMilliseconds);
+                metrics.RecordBatchFlush(persisted, sw.Elapsed.TotalMilliseconds, succeeded: true);
                 var stats = channel.GetStats();
 
                 await broadcaster.BroadcastBatchFlushAsync(
@@ -37,6 +40,7 @@ public sealed class BatchFlushBackgroundService(
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 sw.Stop();
+                metrics.RecordBatchFlush(batch.Count, sw.Elapsed.TotalMilliseconds, succeeded: false);
                 logger.LogError(ex, "Failed to flush telemetry batch of {Count} samples.", batch.Count);
             }
         }

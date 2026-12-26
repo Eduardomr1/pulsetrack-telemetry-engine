@@ -29,6 +29,7 @@ public sealed class PulseTrackWebAppFactory : WebApplicationFactory<Program>, IA
         builder.UseSetting("Database:SeedOnStartup", "true");
         builder.UseSetting("Diagnostics:SelfBaseUrl", "http://localhost");
         builder.UseSetting("Worker:EmbeddedProbeSchedulerEnabled", "false");
+        builder.UseSetting("Observability:MetricsScrapeCacheMs", "0");
 
         builder.ConfigureServices(services =>
         {
