@@ -9,6 +9,15 @@ public sealed record UpsertSloPolicyRequest(
     double SlowBurnThreshold = 2.0,
     bool IsEnabled = true);
 
+public sealed record MultiWindowBurnRateDto(
+    double ShortFastBurnRate,
+    double LongFastBurnRate,
+    double ShortSlowBurnRate,
+    double LongSlowBurnRate,
+    bool FastBurnAlertActive,
+    bool SlowBurnAlertActive,
+    string AlertLevel);
+
 public sealed record SloComplianceStatusDto(
     Guid PolicyId,
     Guid EndpointId,
@@ -33,7 +42,8 @@ public sealed record SloComplianceStatusDto(
     bool AvailabilitySloMet,
     string ComplianceState,
     bool IsInMaintenance,
-    DateTime EvaluatedAtUtc);
+    DateTime EvaluatedAtUtc,
+    MultiWindowBurnRateDto? MultiWindowBurnRate = null);
 
 public sealed record CreateMaintenanceWindowRequest(
     Guid? EndpointId,

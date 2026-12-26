@@ -3,6 +3,7 @@ export type HealthState = "Unknown" | "Healthy" | "Degraded" | "Down";
 export type AlertChannelType = "Slack" | "Discord" | "GenericWebhook";
 export type IncidentSeverity = "Warning" | "Critical";
 export type SloComplianceState = "Compliant" | "Burning" | "Breached";
+export type BurnRateAlertLevel = "None" | "SlowBurn" | "FastBurn";
 export type MaintenanceWindowStatus = "Active" | "Scheduled" | "Completed" | "Cancelled";
 export type AnomalySeverity = "Normal" | "Warning" | "Critical";
 
@@ -190,6 +191,16 @@ export interface UpsertSloPolicyRequest {
   isEnabled: boolean;
 }
 
+export interface MultiWindowBurnRateDto {
+  shortFastBurnRate: number;
+  longFastBurnRate: number;
+  shortSlowBurnRate: number;
+  longSlowBurnRate: number;
+  fastBurnAlertActive: boolean;
+  slowBurnAlertActive: boolean;
+  alertLevel: BurnRateAlertLevel;
+}
+
 export interface SloComplianceStatusDto {
   policyId: string;
   endpointId: string;
@@ -215,6 +226,7 @@ export interface SloComplianceStatusDto {
   complianceState: SloComplianceState;
   isInMaintenance: boolean;
   evaluatedAtUtc: string;
+  multiWindowBurnRate?: MultiWindowBurnRateDto | null;
 }
 
 export interface CreateMaintenanceWindowRequest {

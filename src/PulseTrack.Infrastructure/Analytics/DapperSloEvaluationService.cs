@@ -16,7 +16,10 @@ public sealed class DapperSloEvaluationService(
     IMonitoredEndpointRepository endpointRepository,
     IUnitOfWork unitOfWork) : ISloEvaluationService
 {
-    private static readonly TimeSpan RecentBurnWindow = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan FastShortWindow = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan FastLongWindow = TimeSpan.FromMinutes(60);
+    private static readonly TimeSpan SlowShortWindow = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan SlowLongWindow = TimeSpan.FromHours(6);
 
     public async Task<IReadOnlyList<SloComplianceStatusDto>> GetComplianceStatusAsync(
         Guid? endpointId = null,
@@ -92,7 +95,10 @@ public sealed class DapperSloEvaluationService(
             .GroupBy(s => s.ParsedEndpointId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var recentCutoff = now - RecentBurnWindow;
+        var fastShortCutoff = now - FastShortWindow;
+        var fastLongCutoff = now - FastLongWindow;
+        var slowShortCutoff = now - SlowShortWindow;
+        var slowLongCutoff = now - SlowLongWindow;
 
         return policyRows.Select(row =>
         {
@@ -119,15 +125,23 @@ public sealed class DapperSloEvaluationService(
             var sortedLatencies = windowSamples.Select(s => s.TotalLatencyMs).OrderBy(x => x).ToList();
             var observedP95 = TelemetryStatisticsCalculator.Percentile(sortedLatencies, 0.95);
 
-            var recentSamples = windowSamples.Where(s => s.ParsedRecordedAt >= recentCutoff).ToList();
-            var recentFailed = recentSamples.Count(s => !s.IsSuccess);
+            var fastShortCounts = CountWindow(windowSamples, fastShortCutoff);
+            var fastLongCounts = CountWindow(windowSamples, fastLongCutoff);
+            var slowShortCounts = CountWindow(windowSamples, slowShortCutoff);
+            var slowLongCounts = CountWindow(windowSamples, slowLongCutoff);
 
             var evaluation = policy.Evaluate(
                 totalSamples,
                 failedSamples,
                 observedP95,
-                recentSamples.Count > 0 ? recentSamples.Count : null,
-                recentSamples.Count > 0 ? recentFailed : null);
+                fastLongCounts.TotalSamples > 0 ? fastLongCounts.TotalSamples : null,
+                fastLongCounts.TotalSamples > 0 ? fastLongCounts.FailedSamples : null);
+
+            var multiWindow = policy.EvaluateMultiWindowBurnRate(
+                fastShortCounts,
+                fastLongCounts,
+                slowShortCounts,
+                slowLongCounts);
 
             var isInMaintenance = hasGlobalMaintenance || endpointsInMaintenance.Contains(row.ParsedEndpointId);
 
@@ -155,7 +169,15 @@ public sealed class DapperSloEvaluationService(
                 evaluation.AvailabilitySloMet,
                 evaluation.ComplianceState.ToString(),
                 isInMaintenance,
-                now);
+                now,
+                new MultiWindowBurnRateDto(
+                    multiWindow.ShortFastBurnRate,
+                    multiWindow.LongFastBurnRate,
+                    multiWindow.ShortSlowBurnRate,
+                    multiWindow.LongSlowBurnRate,
+                    multiWindow.FastBurnAlertActive,
+                    multiWindow.SlowBurnAlertActive,
+                    multiWindow.AlertLevel.ToString()));
         }).ToList();
     }
 
@@ -209,6 +231,25 @@ public sealed class DapperSloEvaluationService(
         }
 
         return conn;
+    }
+
+    private static BurnRateWindowCounts CountWindow(List<SloSampleRow> samples, DateTime cutoffUtc)
+    {
+        var total = 0;
+        var failed = 0;
+        foreach (var sample in samples)
+        {
+            if (sample.ParsedRecordedAt >= cutoffUtc)
+            {
+                total++;
+                if (!sample.IsSuccess)
+                {
+                    failed++;
+                }
+            }
+        }
+
+        return new BurnRateWindowCounts(total, failed);
     }
 
     private static DateTime ParseUtc(object value) =>

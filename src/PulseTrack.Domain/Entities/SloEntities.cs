@@ -13,6 +13,17 @@ public sealed record SloEvaluationSnapshot(
     bool LatencySloMet,
     SloComplianceState ComplianceState);
 
+public sealed record BurnRateWindowCounts(int TotalSamples, int FailedSamples);
+
+public sealed record MultiWindowBurnRateSnapshot(
+    double ShortFastBurnRate,
+    double LongFastBurnRate,
+    double ShortSlowBurnRate,
+    double LongSlowBurnRate,
+    bool FastBurnAlertActive,
+    bool SlowBurnAlertActive,
+    BurnRateAlertLevel AlertLevel);
+
 public sealed class SloPolicy
 {
     public const double MinAvailabilityPctExclusive = 90.0;
@@ -170,6 +181,49 @@ public sealed class SloPolicy
             AvailabilitySloMet: availabilitySloMet,
             LatencySloMet: latencySloMet,
             ComplianceState: complianceState);
+    }
+
+    public MultiWindowBurnRateSnapshot EvaluateMultiWindowBurnRate(
+        BurnRateWindowCounts fiveMinuteWindow,
+        BurnRateWindowCounts oneHourWindow,
+        BurnRateWindowCounts thirtyMinuteWindow,
+        BurnRateWindowCounts sixHourWindow)
+    {
+        var shortFast = ComputeWindowBurnRate(fiveMinuteWindow);
+        var longFast = ComputeWindowBurnRate(oneHourWindow);
+        var shortSlow = ComputeWindowBurnRate(thirtyMinuteWindow);
+        var longSlow = ComputeWindowBurnRate(sixHourWindow);
+
+        var fastAlertActive = shortFast >= FastBurnThreshold && longFast >= FastBurnThreshold;
+        var slowAlertActive = shortSlow >= SlowBurnThreshold && longSlow >= SlowBurnThreshold;
+
+        var level = fastAlertActive
+            ? BurnRateAlertLevel.FastBurn
+            : slowAlertActive
+                ? BurnRateAlertLevel.SlowBurn
+                : BurnRateAlertLevel.None;
+
+        return new MultiWindowBurnRateSnapshot(
+            ShortFastBurnRate: Math.Round(shortFast, 2),
+            LongFastBurnRate: Math.Round(longFast, 2),
+            ShortSlowBurnRate: Math.Round(shortSlow, 2),
+            LongSlowBurnRate: Math.Round(longSlow, 2),
+            FastBurnAlertActive: fastAlertActive,
+            SlowBurnAlertActive: slowAlertActive,
+            AlertLevel: level);
+    }
+
+    private double ComputeWindowBurnRate(BurnRateWindowCounts window)
+    {
+        var total = Math.Max(0, window.TotalSamples);
+        if (total == 0 || AllowedErrorFraction <= 0)
+        {
+            return 0.0;
+        }
+
+        var failed = Math.Clamp(window.FailedSamples, 0, total);
+        var errorFraction = (double)failed / total;
+        return errorFraction / AllowedErrorFraction;
     }
 
     private static void ValidatePolicyParameters(

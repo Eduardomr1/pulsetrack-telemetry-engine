@@ -54,3 +54,10 @@ public enum SloComplianceState
     Breached = 2
 }
 
+public enum BurnRateAlertLevel
+{
+    None = 0,
+    SlowBurn = 1,
+    FastBurn = 2
+}
+

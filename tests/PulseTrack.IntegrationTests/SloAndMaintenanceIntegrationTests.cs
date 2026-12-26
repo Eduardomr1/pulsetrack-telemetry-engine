@@ -209,4 +209,64 @@ public sealed class SloAndMaintenanceIntegrationTests(PulseTrackWebAppFactory fa
         // Clean up the test alert channel so it does not affect sibling tests
         await client.DeleteAsync($"/api/v1/alerts/channels/{channel.Id}");
     }
+
+    [Fact]
+    public async Task SloStatus_ComputesMultiWindowBurnRate_Across5m1hAnd30m6hWindows()
+    {
+        var client = factory.CreateClient();
+
+        var epResp = await client.PostAsJsonAsync("/api/v1/endpoints", new CreateEndpointRequest(
+            "HTTP-MWBR-01",
+            "Multi-Window Burn-Rate Target API",
+            ProbeProtocol.Http,
+            "http://localhost/api/v1/diagnostics/ping?service=mwbr&status=200&jitterMs=0",
+            Port: null,
+            ExpectedStatusCode: 200,
+            TimeoutMs: 2000,
+            IntervalSeconds: 15,
+            DegradedThresholdMs: 250,
+            ConsecutiveFailureThreshold: 3,
+            EnvironmentTag: "Testing",
+            RegionTag: "local"), JsonOptions);
+        epResp.StatusCode.Should().Be(HttpStatusCode.Created);
+        var endpoint = await epResp.Content.ReadFromJsonAsync<MonitoredEndpointDto>(JsonOptions);
+
+        var sloResp = await client.PutAsJsonAsync(
+            $"/api/v1/slo/policies/{endpoint!.Id}",
+            new UpsertSloPolicyRequest("MWBR 30d Tier-0 SLO", 99.9, 250, 30, FastBurnThreshold: 6.0, SlowBurnThreshold: 2.0, IsEnabled: true),
+            JsonOptions);
+        sloResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Ingest 10 samples in the last 2 minutes with 2 failures (20% error => 200x burn in 5m and 1h)
+        var now = DateTime.UtcNow;
+        var batchItems = Enumerable.Range(0, 10)
+            .Select(i => new BatchIngestItemDto(
+                endpoint.Id,
+                now.AddSeconds(-10 * (i + 1)),
+                ProbeProtocol.Http,
+                IsSuccess: i >= 2,
+                StatusCode: i >= 2 ? 200 : 503,
+                DnsLookupMs: 2.0,
+                TcpConnectMs: 5.0,
+                TtfbMs: 20.0,
+                TotalLatencyMs: 30.0,
+                ResponseBytes: 256,
+                i >= 2 ? ProbeErrorCategory.None : ProbeErrorCategory.HttpStatusMismatch,
+                i >= 2 ? null : "HTTP 503",
+                "mwbr-test-worker"))
+            .ToList();
+
+        var ingestResp = await client.PostAsJsonAsync("/api/v1/telemetry/batch", new BatchIngestRequest(batchItems), JsonOptions);
+        ingestResp.StatusCode.Should().Be(HttpStatusCode.Accepted);
+
+        var statuses = await client.GetFromJsonAsync<List<SloComplianceStatusDto>>(
+            $"/api/v1/slo/status?endpointId={endpoint.Id}", JsonOptions);
+        var status = statuses!.Single();
+
+        status.MultiWindowBurnRate.Should().NotBeNull();
+        status.MultiWindowBurnRate!.FastBurnAlertActive.Should().BeTrue();
+        status.MultiWindowBurnRate.AlertLevel.Should().Be("FastBurn");
+        status.MultiWindowBurnRate.ShortFastBurnRate.Should().BeGreaterThanOrEqualTo(6.0);
+        status.MultiWindowBurnRate.LongFastBurnRate.Should().BeGreaterThanOrEqualTo(6.0);
+    }
 }

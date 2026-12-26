@@ -136,6 +136,77 @@ public sealed class SloAndMaintenanceTests
     }
 
     [Fact]
+    public void SloPolicy_EvaluateMultiWindowBurnRate_RequiresBothShortAndLongWindowsToTrigger()
+    {
+        // 99.9% SLO => allowed error fraction = 0.001 (0.1%)
+        // FastBurnThreshold = 6.0x (0.6% error), SlowBurnThreshold = 2.0x (0.2% error)
+        var policy = new SloPolicy(
+            SampleEndpointId,
+            "Payments Tier-0 30d SLO",
+            targetAvailabilityPct: 99.9,
+            targetP95LatencyMs: 250,
+            windowDays: 30,
+            fastBurnThreshold: 6.0,
+            slowBurnThreshold: 2.0);
+
+        // 1. Empty windows -> no alert
+        var empty = policy.EvaluateMultiWindowBurnRate(
+            fiveMinuteWindow: new BurnRateWindowCounts(0, 0),
+            oneHourWindow: new BurnRateWindowCounts(0, 0),
+            thirtyMinuteWindow: new BurnRateWindowCounts(0, 0),
+            sixHourWindow: new BurnRateWindowCounts(0, 0));
+        empty.ShortFastBurnRate.Should().Be(0.0);
+        empty.LongFastBurnRate.Should().Be(0.0);
+        empty.FastBurnAlertActive.Should().BeFalse();
+        empty.SlowBurnAlertActive.Should().BeFalse();
+        empty.AlertLevel.Should().Be(BurnRateAlertLevel.None);
+
+        // 2. Transient 5m spike (10x) while 1h is low (1.0x) -> suppressed (no false positive)
+        var transientSpike = policy.EvaluateMultiWindowBurnRate(
+            fiveMinuteWindow: new BurnRateWindowCounts(100, 1),   // 1.0% => 10.0x
+            oneHourWindow: new BurnRateWindowCounts(1000, 1),     // 0.1% => 1.0x
+            thirtyMinuteWindow: new BurnRateWindowCounts(500, 1), // 0.2% => 2.0x
+            sixHourWindow: new BurnRateWindowCounts(2000, 1));    // 0.05% => 0.5x
+        transientSpike.ShortFastBurnRate.Should().Be(10.0);
+        transientSpike.LongFastBurnRate.Should().Be(1.0);
+        transientSpike.FastBurnAlertActive.Should().BeFalse();
+        transientSpike.SlowBurnAlertActive.Should().BeFalse();
+        transientSpike.AlertLevel.Should().Be(BurnRateAlertLevel.None);
+
+        // 3. Recovered spike (5m = 0x, 1h = 10x) -> fast reset
+        var recovered = policy.EvaluateMultiWindowBurnRate(
+            fiveMinuteWindow: new BurnRateWindowCounts(100, 0),
+            oneHourWindow: new BurnRateWindowCounts(1000, 10),
+            thirtyMinuteWindow: new BurnRateWindowCounts(500, 0),
+            sixHourWindow: new BurnRateWindowCounts(2000, 10));
+        recovered.FastBurnAlertActive.Should().BeFalse();
+        recovered.SlowBurnAlertActive.Should().BeFalse();
+        recovered.AlertLevel.Should().Be(BurnRateAlertLevel.None);
+
+        // 4. Sustained slow burn (30m = 3.0x AND 6h = 2.5x, while fast 5m/1h < 6.0x) -> SlowBurn
+        var slowBurn = policy.EvaluateMultiWindowBurnRate(
+            fiveMinuteWindow: new BurnRateWindowCounts(1000, 3),  // 3.0x
+            oneHourWindow: new BurnRateWindowCounts(1000, 3),     // 3.0x
+            thirtyMinuteWindow: new BurnRateWindowCounts(1000, 3),// 3.0x
+            sixHourWindow: new BurnRateWindowCounts(2000, 5));    // 2.5x
+        slowBurn.FastBurnAlertActive.Should().BeFalse();
+        slowBurn.SlowBurnAlertActive.Should().BeTrue();
+        slowBurn.ShortSlowBurnRate.Should().Be(3.0);
+        slowBurn.LongSlowBurnRate.Should().Be(2.5);
+        slowBurn.AlertLevel.Should().Be(BurnRateAlertLevel.SlowBurn);
+
+        // 5. Sustained fast burn (5m = 10.0x AND 1h = 8.0x >= 6.0x) -> FastBurn takes precedence
+        var fastBurn = policy.EvaluateMultiWindowBurnRate(
+            fiveMinuteWindow: new BurnRateWindowCounts(100, 1),   // 10.0x
+            oneHourWindow: new BurnRateWindowCounts(1000, 8),     // 8.0x
+            thirtyMinuteWindow: new BurnRateWindowCounts(500, 4), // 8.0x
+            sixHourWindow: new BurnRateWindowCounts(2000, 8));    // 4.0x
+        fastBurn.FastBurnAlertActive.Should().BeTrue();
+        fastBurn.SlowBurnAlertActive.Should().BeTrue();
+        fastBurn.AlertLevel.Should().Be(BurnRateAlertLevel.FastBurn);
+    }
+
+    [Fact]
     public void MaintenanceWindow_IsActiveAt_AppliesTo_AndCancel_WorkDeterministically()
     {
         var starts = new DateTime(2026, 11, 30, 14, 0, 0, DateTimeKind.Utc);
